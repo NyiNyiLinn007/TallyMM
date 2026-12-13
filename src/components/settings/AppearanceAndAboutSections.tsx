@@ -98,13 +98,7 @@ export function AboutSettingsSection({ totalUsers, activeUsers }: AboutSettingsS
           {t('About', 'အကြောင်း')}
         </h3>
       </div>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 'var(--space-md)',
-        }}
-      >
+      <div className="form-grid-2">
         <div>
           <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', marginBottom: 4 }}>
             {t('Application', 'အက်ပလီကေးရှင်း')}

@@ -77,14 +77,7 @@ export function BillingClient({ initialData, canEditBilling }: BillingClientProp
         />
 
         {canEditBilling && (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))',
-              gap: 'var(--space-lg)',
-              alignItems: 'start',
-            }}
-          >
+          <div className="billing-main-grid">
             <BillingSlipFormCard
               storePlanCode={data.store.planCode}
               effectivePlanCode={data.store.effectivePlanCode}

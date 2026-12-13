@@ -73,7 +73,7 @@ export function MobileBankingQrSection({
           )}
         </p>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 'var(--space-lg)', alignItems: 'start' }}>
+      <div className="qr-upload-grid" style={{ gap: 'var(--space-lg)', alignItems: 'start' }}>
         <div>
           <div className="input-group" style={{ marginBottom: 'var(--space-md)' }}>
             <label className="input-label">

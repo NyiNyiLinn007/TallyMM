@@ -242,11 +242,11 @@ export default function Cart({
                         onChange={(e) => setItemUnit(lineKey, e.target.value || null)}
                         title={t('Select packaging unit', 'ထုပ်ပိုးမှုယူနစ် ရွေးရန်')}
                         style={{
-                          padding: '1px 6px',
-                          fontSize: 11,
-                          height: 22,
+                          padding: '2px 8px',
+                          fontSize: 12,
+                          height: 28,
                           width: 'auto',
-                          minWidth: 68,
+                          minWidth: 72,
                           fontWeight: 600,
                         }}
                       >
@@ -277,7 +277,7 @@ export default function Cart({
                         autoFocus
                         min={0}
                         placeholder="Price K"
-                        style={{ width: 84, padding: '1px 4px', fontSize: 11, textAlign: 'right' }}
+                        style={{ width: 88, height: 28, padding: '2px 6px', fontSize: 12, textAlign: 'right' }}
                       />
                     ) : canOverridePrice ? (
                       <button
@@ -290,18 +290,19 @@ export default function Cart({
                         style={{
                           background: 'none',
                           border: 'none',
-                          padding: 0,
+                          padding: '2px 4px',
+                          minHeight: 28,
                           fontSize: 'inherit',
                           color: isBelowCost ? 'var(--danger)' : isPriceOverridden ? 'var(--warning)' : 'inherit',
                           fontWeight: isPriceOverridden ? 700 : undefined,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: 3,
+                          gap: 4,
                         }}
                       >
                         <span>{formatCurrency(item.unitPrice)}</span>
-                        <Pencil size={10} strokeWidth={1.75} style={{ opacity: 0.7 }} />
+                        <Pencil size={11} strokeWidth={1.75} style={{ opacity: 0.7 }} />
                       </button>
                     ) : (
                       <span
@@ -354,7 +355,7 @@ export default function Cart({
                         min={0}
                         max={lineGross}
                         placeholder="Disc K"
-                        style={{ width: 72, padding: '1px 4px', fontSize: 11 }}
+                        style={{ width: 78, height: 28, padding: '2px 6px', fontSize: 12 }}
                       />
                     ) : canOverridePrice ? (
                       <button
@@ -366,8 +367,9 @@ export default function Cart({
                         style={{
                           background: 'none',
                           border: 'none',
-                          padding: 0,
-                          fontSize: 11,
+                          padding: '2px 4px',
+                          minHeight: 28,
+                          fontSize: 12,
                           color: lineDiscount > 0 ? 'var(--danger)' : 'var(--text-muted)',
                           cursor: 'pointer',
                           textDecoration: 'underline',
@@ -606,7 +608,7 @@ export default function Cart({
                     <input
                       type="text"
                       className="input"
-                      style={{ height: 28, fontSize: 11, paddingLeft: 24, paddingRight: 22 }}
+                      style={{ height: 34, fontSize: 12, paddingLeft: 26, paddingRight: 26 }}
                       placeholder={t('Promo code (optional)...', 'Promo Code ရှိလျှင်ထည့်ပါ...')}
                       value={promoCode}
                       onChange={(e) => setPromoCode(e.target.value)}

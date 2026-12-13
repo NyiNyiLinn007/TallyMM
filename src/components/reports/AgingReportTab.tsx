@@ -84,7 +84,7 @@ export function AgingReportTab({ canExportData = true }: { canExportData?: boole
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-lg)' }}>
       {/* Toggle & Export */}
       <div className="flex justify-between items-center" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div className="flex gap-xs">
+        <div className="flex gap-xs" style={{ flexWrap: 'wrap' }}>
           <button
             type="button"
             className={`btn btn-sm ${view === 'AR' ? 'btn-primary' : 'btn-secondary'}`}

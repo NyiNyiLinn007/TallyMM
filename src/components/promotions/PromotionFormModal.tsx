@@ -207,7 +207,8 @@ export function PromotionFormModal({
             <X size={16} strokeWidth={1.75} />
           </button>
         </div>
-        <div className="modal-body" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-md)' }}>
+        <div className="modal-body">
+          <div className="form-grid-2" style={{ alignItems: 'end' }}>
           <div className="input-group">
             <label className="input-label">{t('Name (EN)', 'အမည် (EN)')} *</label>
             <input
@@ -376,6 +377,7 @@ export function PromotionFormModal({
               />
               <span>{t('Active', 'ဖွင့်ထားမည်')}</span>
             </label>
+          </div>
           </div>
         </div>
         <div className="modal-footer">

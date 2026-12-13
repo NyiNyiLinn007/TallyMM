@@ -44,10 +44,8 @@ export function SaleQuickViewModal({
         </div>
         <div className="modal-body">
           <div
+            className="form-grid-2"
             style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 'var(--space-md)',
               marginBottom: 'var(--space-lg)',
             }}
           >

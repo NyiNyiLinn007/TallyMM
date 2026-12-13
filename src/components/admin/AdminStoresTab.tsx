@@ -468,7 +468,7 @@ export function AdminStoresTab({
             </div>
 
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-md)' }}>
+              <div className="form-grid-2">
                 <div className="input-group">
                   <label className="input-label">{t('Plan Tier', 'Plan အမျိုးအစား')}</label>
                   <select
@@ -508,13 +508,13 @@ export function AdminStoresTab({
                 <label className="input-label">
                   {t('Extend Subscription / Trial (Days)', 'သက်တမ်းတိုးမည့် ရက်အရေအတွက်')}
                 </label>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                   <input
                     type="number"
                     min={0}
                     max={3650}
                     className="input"
-                    style={{ width: 120, fontFamily: 'var(--font-mono)' }}
+                    style={{ width: 112, fontFamily: 'var(--font-mono)' }}
                     value={extendDays}
                     onChange={(e) => setExtendDays(e.target.value)}
                     placeholder="e.g. 30"
@@ -524,6 +524,7 @@ export function AdminStoresTab({
                       key={days}
                       type="button"
                       className="btn btn-secondary btn-sm"
+                      style={{ minHeight: 34 }}
                       onClick={() => setExtendDays(String(days))}
                     >
                       +{days}d
@@ -542,7 +543,7 @@ export function AdminStoresTab({
                 )}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 'var(--space-sm)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: 'var(--space-sm)', alignItems: 'end' }}>
                 <div className="input-group">
                   <label className="input-label">{t('Extra Products', 'ကုန်ပစ္စည်းအပို')}</label>
                   <input
@@ -619,72 +620,70 @@ export function AdminStoresTab({
                 />
               </div>
 
-              {/* Quick actions */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 8,
-                  paddingTop: 'var(--space-sm)',
-                  borderTop: '1px solid var(--border-subtle)',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {editing.owner && !editing.owner.emailVerifiedAt && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={saving}
-                      onClick={() => void saveStoreUpdate({ verifyOwnerEmail: true })}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                    >
-                      <CheckCircle2 size={14} />
-                      {t('Verify Email', 'Email အတည်ပြု')}
-                    </button>
-                  )}
-                  {editing.isActive ? (
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      disabled={saving}
-                      onClick={() => void saveStoreUpdate({ isActive: false })}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                    >
-                      <Ban size={14} />
-                      {t('Suspend', 'ရပ်ဆိုင်း')}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={saving}
-                      onClick={() => void saveStoreUpdate({ isActive: true })}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--success)' }}
-                    >
-                      <CheckCircle2 size={14} />
-                      {t('Unsuspend', 'ပြန်ဖွင့်')}
-                    </button>
-                  )}
-                </div>
+            </div>
 
-                <div style={{ display: 'flex', gap: 8 }}>
+            {/* Quick actions & Footer */}
+            <div
+              className="modal-footer"
+              style={{
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {editing.owner && !editing.owner.emailVerifiedAt && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => setEditing(null)}
+                    disabled={saving}
+                    onClick={() => void saveStoreUpdate({ verifyOwnerEmail: true })}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
                   >
-                    {t('Cancel', 'မလုပ်တော့ပါ')}
+                    <CheckCircle2 size={14} />
+                    {t('Verify Email', 'Email အတည်ပြု')}
                   </button>
+                )}
+                {editing.isActive ? (
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-danger btn-sm"
                     disabled={saving}
-                    onClick={() => void saveStoreUpdate()}
+                    onClick={() => void saveStoreUpdate({ isActive: false })}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
                   >
-                    {saving ? t('Saving...', 'သိမ်းနေသည်...') : t('Save Changes', 'သိမ်းမည်')}
+                    <Ban size={14} />
+                    {t('Suspend', 'ရပ်ဆိုင်း')}
                   </button>
-                </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={saving}
+                    onClick={() => void saveStoreUpdate({ isActive: true })}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--success)' }}
+                  >
+                    <CheckCircle2 size={14} />
+                    {t('Unsuspend', 'ပြန်ဖွင့်')}
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setEditing(null)}
+                >
+                  {t('Cancel', 'မလုပ်တော့ပါ')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={saving}
+                  onClick={() => void saveStoreUpdate()}
+                >
+                  {saving ? t('Saving...', 'သိမ်းနေသည်...') : t('Save Changes', 'သိမ်းမည်')}
+                </button>
               </div>
             </div>
           </div>

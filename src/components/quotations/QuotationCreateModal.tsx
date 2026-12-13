@@ -172,7 +172,7 @@ export function QuotationCreateModal({
           </button>
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-sm)' }}>
+          <div className="form-grid-3" style={{ gap: 'var(--space-sm)' }}>
             <div className="input-group">
               <label className="input-label">{t('Saved Customer', 'ဖောက်သည်ရွေးရန်')}</label>
               <select
@@ -246,15 +246,7 @@ export function QuotationCreateModal({
                     : product?.unit) || 'pcs';
                 const fractional = isFractionalUnit(activeUnitName);
                 return (
-                  <div
-                    key={idx}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '2fr 1fr 80px 100px 90px 32px',
-                      gap: 6,
-                      alignItems: 'center',
-                    }}
-                  >
+                  <div key={idx} className="quote-line-grid">
                     <select
                       className="input"
                       value={row.productId}
@@ -321,7 +313,7 @@ export function QuotationCreateModal({
                     />
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-ghost btn-sm line-item-remove"
                       disabled={rows.length <= 1}
                       onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
                       style={{ color: 'var(--danger)' }}
@@ -334,7 +326,7 @@ export function QuotationCreateModal({
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-md)' }}>
+          <div className="form-grid-2">
             <div className="input-group">
               <label className="input-label">{t('Overall Discount (MMK)', 'စုစုပေါင်းလျှော့ဈေး (ကျပ်)')}</label>
               <input

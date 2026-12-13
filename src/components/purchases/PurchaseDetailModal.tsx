@@ -54,7 +54,7 @@ export function PurchaseDetailModal({
           </button>
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 'var(--text-sm)' }}>
+          <div className="form-grid-2" style={{ gap: 8, fontSize: 'var(--text-sm)' }}>
             <div><strong>{t('Supplier', 'ပေးသွင်းသူ')}:</strong> {order.supplier.name}</div>
             <div><strong>{t('Received By', 'လက်ခံသူ')}:</strong> {order.user.name}</div>
             <div><strong>{t('Date', 'ရက်စွဲ')}:</strong> {formatDateTime(order.createdAt)}</div>

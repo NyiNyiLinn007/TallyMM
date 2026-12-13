@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/contexts/ToastContext';
 import { formatDateTime } from '@/lib/utils';
-import { Loader2, ShieldCheck } from '@/components/ui/Icons';
+import { Loader2, ShieldCheck, X } from '@/components/ui/Icons';
 
 interface PlatformAuditLogItem {
   id: string;
@@ -41,7 +41,7 @@ export function AdminAuditLogsTab() {
   const [loading, setLoading] = useState(true);
   const [logs, setLogs] = useState<PlatformAuditLogItem[]>([]);
   const [totalPages, setTotalPages] = useState(1);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [selectedLog, setSelectedLog] = useState<PlatformAuditLogItem | null>(null);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -128,59 +128,37 @@ export function AdminAuditLogsTab() {
                 </tr>
               </thead>
               <tbody>
-                {logs.map((log) => {
-                  const expanded = expandedId === log.id;
-                  return (
-                    <React.Fragment key={log.id}>
-                      <tr>
-                        <td style={{ fontSize: 'var(--text-xs)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                          {formatDateTime(log.createdAt)}
-                        </td>
-                        <td>
-                          <span className="badge badge-neutral" style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
-                            {log.action}
-                          </span>
-                        </td>
-                        <td style={{ fontSize: 'var(--text-sm)', maxWidth: 280 }}>
-                          {log.summary}
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 500, fontSize: 'var(--text-sm)' }}>{log.actor.name}</div>
-                          <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>{log.actor.email}</div>
-                        </td>
-                        <td style={{ fontSize: 'var(--text-sm)' }}>
-                          {log.targetStore ? log.targetStore.name : '—'}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => setExpandedId(expanded ? null : log.id)}
-                          >
-                            {expanded ? t('Hide JSON', 'ပိတ်မည်') : t('Inspect', 'ကြည့်မည်')}
-                          </button>
-                        </td>
-                      </tr>
-                      {expanded && (
-                        <tr>
-                          <td colSpan={6} style={{ background: 'var(--bg-tertiary)' }}>
-                            <pre
-                              style={{
-                                margin: 0,
-                                fontSize: 11,
-                                fontFamily: 'var(--font-mono)',
-                                overflowX: 'auto',
-                                whiteSpace: 'pre-wrap',
-                              }}
-                            >
-                              {JSON.stringify(log.metadata, null, 2)}
-                            </pre>
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
+                {logs.map((log) => (
+                  <tr key={log.id}>
+                    <td style={{ fontSize: 'var(--text-xs)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                      {formatDateTime(log.createdAt)}
+                    </td>
+                    <td>
+                      <span className="badge badge-neutral" style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
+                        {log.action}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: 'var(--text-sm)', maxWidth: 280 }}>
+                      {log.summary}
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 500, fontSize: 'var(--text-sm)' }}>{log.actor.name}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>{log.actor.email}</div>
+                    </td>
+                    <td style={{ fontSize: 'var(--text-sm)' }}>
+                      {log.targetStore ? log.targetStore.name : '—'}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setSelectedLog(log)}
+                      >
+                        {t('Inspect', 'ကြည့်မည်')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -210,6 +188,90 @@ export function AdminAuditLogsTab() {
           </div>
         )}
       </div>
+
+      {selectedLog && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setSelectedLog(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
+            <div className="modal-header">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span className="badge badge-neutral" style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
+                    {selectedLog.action}
+                  </span>
+                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatDateTime(selectedLog.createdAt)}
+                  </span>
+                </div>
+                <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, marginTop: 4 }}>
+                  {selectedLog.summary}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setSelectedLog(null)}
+                aria-label={t('close')}
+              >
+                <X size={16} strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
+              <div className="form-grid-2" style={{ gap: 'var(--space-sm)', fontSize: 'var(--text-xs)' }}>
+                <div style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-secondary)' }}>
+                  <div style={{ color: 'var(--text-muted)' }}>{t('Actor', 'လုပ်ဆောင်သူ')}</div>
+                  <div style={{ fontWeight: 600, marginTop: 2 }}>{selectedLog.actor.name}</div>
+                  <div style={{ color: 'var(--text-muted)', wordBreak: 'break-all' }}>{selectedLog.actor.email}</div>
+                </div>
+                <div style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-secondary)' }}>
+                  <div style={{ color: 'var(--text-muted)' }}>{t('Target Store', 'သက်ဆိုင်ရာ ဆိုင်')}</div>
+                  <div style={{ fontWeight: 600, marginTop: 2 }}>
+                    {selectedLog.targetStore ? selectedLog.targetStore.name : '—'}
+                  </div>
+                  {selectedLog.targetStore && (
+                    <div style={{ color: 'var(--text-muted)' }}>{selectedLog.targetStore.slug}</div>
+                  )}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
+                  {t('Metadata Payload', 'အသေးစိတ် JSON ဒေတာ')}
+                </div>
+                <pre
+                  style={{
+                    margin: 0,
+                    padding: '12px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--bg-tertiary)',
+                    border: '1px solid var(--border-subtle)',
+                    fontSize: 12,
+                    fontFamily: 'var(--font-mono)',
+                    overflowX: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    maxHeight: '45vh',
+                  }}
+                >
+                  {JSON.stringify(selectedLog.metadata ?? {}, null, 2)}
+                </pre>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setSelectedLog(null)}
+              >
+                {t('Close', 'ပိတ်မည်')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

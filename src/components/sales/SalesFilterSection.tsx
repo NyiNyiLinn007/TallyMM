@@ -130,7 +130,7 @@ export function SalesFilterSection({
         className="flex gap-md"
         style={{ marginBottom: 'var(--space-lg)', flexWrap: 'wrap', alignItems: 'flex-end' }}
       >
-        <div className="input-group" style={{ flex: '1 1 220px', minWidth: 200, maxWidth: 280, margin: 0 }}>
+        <div className="input-group sales-search-group">
           <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>
             {t('Search Invoice / Customer', 'ဘောင်ချာ / ဖောက်သည် ရှာရန်')}
           </label>
@@ -157,7 +157,7 @@ export function SalesFilterSection({
             />
           </div>
         </div>
-        <div className="input-group" style={{ flex: '0 0 auto', margin: 0 }}>
+        <div className="input-group" style={{ flex: '1 1 140px', minWidth: 135, margin: 0 }}>
           <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>
             {t('From', 'မှ')}
           </label>
@@ -166,10 +166,9 @@ export function SalesFilterSection({
             className="input"
             value={dateFrom}
             onChange={(e) => onDateFromChange(e.target.value)}
-            style={{ width: 160 }}
           />
         </div>
-        <div className="input-group" style={{ flex: '0 0 auto', margin: 0 }}>
+        <div className="input-group" style={{ flex: '1 1 140px', minWidth: 135, margin: 0 }}>
           <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>
             {t('To', 'ထိ')}
           </label>
@@ -178,10 +177,9 @@ export function SalesFilterSection({
             className="input"
             value={dateTo}
             onChange={(e) => onDateToChange(e.target.value)}
-            style={{ width: 160 }}
           />
         </div>
-        <div style={{ minWidth: 180 }}>
+        <div style={{ flex: '1 1 160px', minWidth: 140 }}>
           <select
             className="input"
             value={paymentFilter}
@@ -195,7 +193,7 @@ export function SalesFilterSection({
             ))}
           </select>
         </div>
-        <div style={{ minWidth: 160 }}>
+        <div style={{ flex: '1 1 150px', minWidth: 140 }}>
           <select
             className="input"
             value={statusFilter}

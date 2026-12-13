@@ -919,6 +919,7 @@ export default function PaymentModal({
                   style={{
                     display: 'flex',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     gap: 'var(--space-md)',
                     padding: 'var(--space-md)',
                     background: 'var(--bg-secondary)',
@@ -1127,40 +1128,64 @@ export default function PaymentModal({
                 </button>
               </div>
               {splitLegs.map((leg, idx) => (
-                <div key={idx} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <select
-                    className="input"
-                    style={{ width: 130, fontSize: 12 }}
-                    value={leg.method}
-                    onChange={(e) => {
-                      const next = [...splitLegs];
-                      next[idx] = { ...leg, method: e.target.value as SingleMethod };
-                      setSplitLegs(next);
-                    }}
-                  >
-                    <option value="CASH">{t('cash')}</option>
-                    <option value="MOBILE_BANKING">{t('mobileBanking')}</option>
-                    <option value="CARD">{t('card')}</option>
-                    {canUseCreditLedger && <option value="CREDIT">{t('Credit', 'အကြွေး')}</option>}
-                  </select>
-                  <input
-                    type="number"
-                    className="input"
-                    style={{ width: 120, fontSize: 12 }}
-                    placeholder={t('amount')}
-                    min={0}
-                    value={leg.amountStr}
-                    onChange={(e) => {
-                      const next = [...splitLegs];
-                      next[idx] = { ...leg, amountStr: e.target.value };
-                      setSplitLegs(next);
-                    }}
-                  />
+                <div
+                  key={idx}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    padding: '8px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--bg-primary)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <select
+                      className="input"
+                      style={{ flex: '1 1 120px', minWidth: 0, fontSize: 12 }}
+                      value={leg.method}
+                      onChange={(e) => {
+                        const next = [...splitLegs];
+                        next[idx] = { ...leg, method: e.target.value as SingleMethod };
+                        setSplitLegs(next);
+                      }}
+                    >
+                      <option value="CASH">{t('cash')}</option>
+                      <option value="MOBILE_BANKING">{t('mobileBanking')}</option>
+                      <option value="CARD">{t('card')}</option>
+                      {canUseCreditLedger && <option value="CREDIT">{t('Credit', 'အကြွေး')}</option>}
+                    </select>
+                    <input
+                      type="number"
+                      className="input"
+                      style={{ flex: '1 1 100px', minWidth: 0, fontSize: 12 }}
+                      placeholder={t('amount')}
+                      min={0}
+                      value={leg.amountStr}
+                      onChange={(e) => {
+                        const next = [...splitLegs];
+                        next[idx] = { ...leg, amountStr: e.target.value };
+                        setSplitLegs(next);
+                      }}
+                    />
+                    {splitLegs.length > 2 && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon btn-sm"
+                        style={{ flexShrink: 0 }}
+                        onClick={() => setSplitLegs(splitLegs.filter((_, i) => i !== idx))}
+                        aria-label={t('Remove payment leg', 'ဖယ်ရှားရန်')}
+                      >
+                        <X size={14} strokeWidth={1.75} />
+                      </button>
+                    )}
+                  </div>
                   {(leg.method === 'CARD' || leg.method === 'MOBILE_BANKING') && (
                     <input
                       type="text"
                       className="input"
-                      style={{ flex: 1, minWidth: 110, fontSize: 12 }}
+                      style={{ width: '100%', fontSize: 12 }}
                       placeholder={t('Ref code *', 'လွှဲနံပါတ် *')}
                       value={leg.reference}
                       onChange={(e) => {
@@ -1169,15 +1194,6 @@ export default function PaymentModal({
                         setSplitLegs(next);
                       }}
                     />
-                  )}
-                  {splitLegs.length > 2 && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setSplitLegs(splitLegs.filter((_, i) => i !== idx))}
-                    >
-                      <X size={14} strokeWidth={1.75} />
-                    </button>
                   )}
                 </div>
               ))}

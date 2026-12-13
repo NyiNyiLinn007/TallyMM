@@ -211,7 +211,7 @@ export function PurchaseFormModal({
         </div>
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-md)' }}>
+          <div className="form-grid-2">
             <div className="input-group">
               <label className="input-label">{t('Supplier *', 'ပေးသွင်းသူ *')}</label>
               <select
@@ -250,7 +250,7 @@ export function PurchaseFormModal({
 
           {/* Items Table */}
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
               <label className="input-label" style={{ margin: 0 }}>
                 {canViewCost
                   ? t('Purchased Items (Updates Stock + Latest Cost Price)', 'ဝယ်ယူသည့်ကုန်ပစ္စည်းများ (Stock နှင့် နောက်ဆုံးဝယ်ဈေး Update လုပ်မည်)')
@@ -272,14 +272,7 @@ export function PurchaseFormModal({
               {rows.map((row, idx) => (
                 <div
                   key={idx}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: canViewCost
-                      ? '2fr 80px 100px 100px 125px auto'
-                      : '2fr 90px 120px 135px auto',
-                    gap: 6,
-                    alignItems: 'center',
-                  }}
+                  className={`po-line-grid${canViewCost ? '' : ' po-no-cost'}`}
                 >
                   <select
                     className="input"
@@ -341,7 +334,7 @@ export function PurchaseFormModal({
                   {rows.length > 1 && (
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-ghost btn-sm line-item-remove"
                       style={{ color: 'var(--danger)' }}
                       onClick={() => setRows(rows.filter((_, i) => i !== idx))}
                     >
@@ -353,7 +346,7 @@ export function PurchaseFormModal({
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: canViewCost ? '1fr 1fr 1fr' : '1fr', gap: 'var(--space-md)' }}>
+          <div className={canViewCost ? 'form-grid-3' : undefined}>
             {canViewCost && (
               <>
                 <div className="input-group">

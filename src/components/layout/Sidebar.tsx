@@ -25,6 +25,7 @@ import { BrandLogoIcon, BrandWordmark } from '@/components/ui/BrandLogo';
 import {
   NavIcon,
   Menu,
+  X,
   ChevronLeft,
   ChevronRight,
   Sun,
@@ -107,8 +108,16 @@ export default function Sidebar({
     activeStore.isOwner
   );
 
-  useEffect(() => {
+  const closeMobileNav = () => {
     setMobileOpen(false);
+    setShowUserMenu(false);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('tallymm:close-popovers'));
+    }
+  };
+
+  useEffect(() => {
+    closeMobileNav();
   }, [pathname]);
 
   useEffect(() => {
@@ -200,7 +209,7 @@ export default function Sidebar({
         <button
           className="mobile-nav-backdrop"
           type="button"
-          onClick={() => setMobileOpen(false)}
+          onClick={closeMobileNav}
           aria-label={t('closeNavigation')}
         />
       )}
@@ -229,11 +238,18 @@ export default function Sidebar({
           )}
           <button
             className="btn btn-ghost btn-icon"
-            onClick={toggleSidebar}
+            type="button"
+            onClick={mobileOpen ? closeMobileNav : toggleSidebar}
             style={{ marginLeft: effectiveCollapsed ? 0 : 'auto' }}
-            aria-label={t('toggleSidebar')}
+            aria-label={mobileOpen ? t('closeNavigation') : t('toggleSidebar')}
           >
-            {effectiveCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            {mobileOpen ? (
+              <X size={16} strokeWidth={1.75} />
+            ) : effectiveCollapsed ? (
+              <ChevronRight size={16} />
+            ) : (
+              <ChevronLeft size={16} />
+            )}
           </button>
         </div>
 
@@ -276,7 +292,7 @@ export default function Sidebar({
                       href={item.href}
                       className={`sidebar-link${isActive ? ' active' : ''}`}
                       title={effectiveCollapsed ? t(item.key) : undefined}
-                      onClick={() => setMobileOpen(false)}
+                      onClick={closeMobileNav}
                       style={isPlanLocked && !isActive ? { opacity: 0.72 } : undefined}
                     >
                       <span className="sidebar-link-icon">
@@ -325,7 +341,7 @@ export default function Sidebar({
                 href="/billing"
                 className={`sidebar-link${pathname === '/billing' || pathname.startsWith('/billing/') ? ' active' : ''}`}
                 title={effectiveCollapsed ? t('Billing & Plan', 'Plan နှင့် ငွေပေးချေမှု') : undefined}
-                onClick={() => setMobileOpen(false)}
+                onClick={closeMobileNav}
               >
                 <span className="sidebar-link-icon">
                   <CreditCard size={17} strokeWidth={1.75} />
@@ -339,7 +355,7 @@ export default function Sidebar({
                   href="/feedback"
                   className={`sidebar-link${pathname === '/feedback' || pathname.startsWith('/feedback/') ? ' active' : ''}`}
                   title={effectiveCollapsed ? t('Send Feedback', 'အကြံပြုစာ ပို့ရန်') : undefined}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={closeMobileNav}
                 >
                   <span className="sidebar-link-icon">
                     <MessageSquare size={17} strokeWidth={1.75} />
@@ -363,7 +379,7 @@ export default function Sidebar({
                 href="/admin"
                 className={`sidebar-link${pathname === '/admin' || pathname.startsWith('/admin/') ? ' active' : ''}`}
                 title={effectiveCollapsed ? t('Super Admin', 'ပလက်ဖောင်း စီမံခန့်ခွဲသူ') : undefined}
-                onClick={() => setMobileOpen(false)}
+                onClick={closeMobileNav}
               >
                 <span className="sidebar-link-icon">
                   <Shield size={17} strokeWidth={1.75} />

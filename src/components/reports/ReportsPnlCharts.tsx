@@ -182,9 +182,8 @@ export function ReportsPnlCharts({ data }: ReportsPnlChartsProps) {
 
       {/* Two-Column: Payment Method Pie + Hourly Distribution */}
       <div
+        className="report-charts-grid"
         style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
           gap: 'var(--space-xl)',
           marginBottom: 'var(--space-xl)',
         }}

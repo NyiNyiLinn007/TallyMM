@@ -15,25 +15,18 @@ export function CustomerDisplayActiveView({ state, mode }: CustomerDisplayActive
   const { language, t } = useI18n();
 
   return (
-    <main
-      style={{
-        flex: 1,
-        display: 'grid',
-        gridTemplateColumns: mode === 'PAYMENT_QR' && state.qrUrl ? '1.1fr 0.9fr' : '1.4fr 0.8fr',
-        gap: 'var(--space-xl)',
-        alignItems: 'stretch',
-      }}
-    >
+    <main className="customer-display-grid">
       {/* Left: Scanned Items List */}
       <div
         style={{
           background: 'var(--bg-secondary)',
           border: '1px solid var(--border-color)',
           borderRadius: 'var(--radius-lg)',
-          padding: 'var(--space-lg)',
+          padding: 'clamp(14px, 2.2vw, 24px)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
+          minWidth: 0,
         }}
       >
         <div
@@ -86,6 +79,9 @@ export function CustomerDisplayActiveView({ state, mode }: CustomerDisplayActive
                   fontSize: 'var(--text-lg)',
                   fontFamily: 'var(--font-mono)',
                   fontVariantNumeric: 'tabular-nums',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  marginLeft: 8,
                 }}
               >
                 {formatCurrency(item.lineTotal)}
@@ -101,11 +97,12 @@ export function CustomerDisplayActiveView({ state, mode }: CustomerDisplayActive
           background: 'var(--bg-secondary)',
           border: '1px solid var(--border-color)',
           borderRadius: 'var(--radius-lg)',
-          padding: 'var(--space-xl)',
+          padding: 'clamp(16px, 2.5vw, 28px)',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
           gap: 'var(--space-lg)',
+          minWidth: 0,
         }}
       >
         {mode === 'PAYMENT_QR' && state.qrUrl ? (
@@ -178,11 +175,13 @@ export function CustomerDisplayActiveView({ state, mode }: CustomerDisplayActive
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
+                  alignItems: 'baseline',
+                  gap: 12,
                   fontSize: 'var(--text-lg)',
                 }}
               >
                 <span style={{ color: 'var(--text-muted)' }}>{t('subtotal')}</span>
-                <span style={{ fontFamily: 'var(--font-mono)' }}>
+                <span style={{ fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                   {formatCurrency(state.subtotal)}
                 </span>
               </div>
@@ -191,15 +190,17 @@ export function CustomerDisplayActiveView({ state, mode }: CustomerDisplayActive
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
+                    alignItems: 'baseline',
+                    gap: 12,
                     fontSize: 'var(--text-lg)',
                     color: 'var(--success)',
                   }}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <Sparkles size={16} />
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <Sparkles size={16} style={{ flexShrink: 0 }} />
                     {state.promoLabel || t('discount')}
                   </span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     −{formatCurrency(state.discountAmount)}
                   </span>
                 </div>
@@ -209,11 +210,13 @@ export function CustomerDisplayActiveView({ state, mode }: CustomerDisplayActive
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
+                    alignItems: 'baseline',
+                    gap: 12,
                     fontSize: 'var(--text-lg)',
                   }}
                 >
                   <span style={{ color: 'var(--text-muted)' }}>{t('Tax', 'အခွန်')}</span>
-                  <span style={{ fontFamily: 'var(--font-mono)' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {formatCurrency(state.taxAmount)}
                   </span>
                 </div>
@@ -234,12 +237,13 @@ export function CustomerDisplayActiveView({ state, mode }: CustomerDisplayActive
               </div>
               <div
                 style={{
-                  fontSize: 'clamp(36px, 4.5vw, 56px)',
+                  fontSize: 'clamp(28px, 4.2vw, 52px)',
                   fontWeight: 900,
                   color: 'var(--primary)',
                   fontFamily: 'var(--font-mono)',
                   fontVariantNumeric: 'tabular-nums',
                   lineHeight: 1.1,
+                  whiteSpace: 'nowrap',
                 }}
               >
                 {formatCurrency(state.grandTotal)}

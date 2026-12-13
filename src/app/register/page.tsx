@@ -228,7 +228,7 @@ export default function RegisterPage() {
         )}
 
         <form className="login-form" onSubmit={handleSubmit}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-sm)' }}>
+          <div className="form-grid-2" style={{ gap: 'var(--space-sm)' }}>
             <div className="input-group">
               <label className="input-label" htmlFor="reg-name">
                 {t('Your Full Name', 'သင်၏ အမည်')} *
@@ -261,7 +261,7 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-sm)' }}>
+          <div className="form-grid-2" style={{ gap: 'var(--space-sm)' }}>
             <div className="input-group">
               <label className="input-label" htmlFor="reg-shop">
                 {t('Shop / Store Name', 'ဆိုင်အမည်')} *
@@ -315,7 +315,7 @@ export default function RegisterPage() {
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-sm)' }}>
+          <div className="form-grid-2" style={{ gap: 'var(--space-sm)' }}>
             <div className="input-group">
               <label className="input-label" htmlFor="reg-pass">
                 {t('Password', 'စကားဝှက်')} *

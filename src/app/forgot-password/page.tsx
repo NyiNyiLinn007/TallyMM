@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '@/lib/store';
 import { useI18n } from '@/lib/i18n';
-import { ChevronLeft, Lock } from '@/components/ui/Icons';
+import { ChevronLeft, Lock, Moon, Sun } from '@/components/ui/Icons';
+import { ThemeAccentPicker } from '@/components/ui/ThemeAccentPicker';
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
-  const { toggleLanguage } = useAppStore();
+  const { theme, toggleTheme, toggleLanguage } = useAppStore();
   const { language, t } = useI18n();
 
   const [email, setEmail] = useState('');
@@ -66,14 +67,26 @@ export default function ForgotPasswordPage() {
             <ChevronLeft size={15} />
             {t('Sign In', 'ဝင်ရောက်မည်')}
           </Link>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={toggleLanguage}
-            style={{ fontWeight: 600, fontFamily: 'var(--font-mono)' }}
-          >
-            {language === 'en' ? 'MM' : 'EN'}
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon btn-sm"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? t('switchToLight') : t('switchToDark')}
+              aria-label={theme === 'dark' ? t('switchToLight') : t('switchToDark')}
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+            <ThemeAccentPicker placement="bottom-end" />
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={toggleLanguage}
+              style={{ fontWeight: 600, fontFamily: 'var(--font-mono)' }}
+            >
+              {language === 'en' ? 'MM' : 'EN'}
+            </button>
+          </div>
         </div>
 
         <div className="login-logo" style={{ marginBottom: 'var(--space-lg)' }}>

@@ -134,13 +134,7 @@ export function ProductFormModal({
           </button>
         </div>
         <div className="modal-body">
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 'var(--space-md)',
-            }}
-          >
+          <div className="form-grid-2">
             {/* Name EN */}
             <div className="input-group">
               <label className="input-label">{t('Name (English) *', 'အမည် (အင်္ဂလိပ်) *')}</label>
@@ -467,6 +461,8 @@ export function ProductFormModal({
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
                   marginBottom: 'var(--space-sm)',
                 }}
               >
@@ -525,15 +521,7 @@ export function ProductFormModal({
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {formData.productUnits.map((row, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '1fr 1fr 82px 104px 1fr auto',
-                        gap: 6,
-                        alignItems: 'center',
-                      }}
-                    >
+                    <div key={idx} className="product-unit-grid">
                       <input
                         type="text"
                         className="input"
@@ -600,7 +588,7 @@ export function ProductFormModal({
                       />
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
+                        className="btn btn-ghost btn-sm line-item-remove"
                         style={{ color: 'var(--danger)' }}
                         onClick={() =>
                           onChange(

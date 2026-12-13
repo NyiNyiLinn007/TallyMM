@@ -108,29 +108,22 @@ export function AdminClient({
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          disabled={refreshing}
-          onClick={() => void refreshOverview()}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <RefreshCw size={14} className={refreshing ? 'spin' : undefined} />
-          {t('Refresh', 'ပြန်ဖတ်မည်')}
-        </button>
+        <div className="page-actions">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={refreshing}
+            onClick={() => void refreshOverview()}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <RefreshCw size={14} className={refreshing ? 'spin' : undefined} />
+            {t('Refresh', 'ပြန်ဖတ်မည်')}
+          </button>
+        </div>
       </div>
 
       <div className="page-body">
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            flexWrap: 'wrap',
-            marginBottom: 'var(--space-lg)',
-            paddingBottom: 'var(--space-sm)',
-            borderBottom: '1px solid var(--border-default)',
-          }}
-        >
+        <div className="admin-tabs-bar">
           {tabs.map((tab) => (
             <button
               key={tab.key}

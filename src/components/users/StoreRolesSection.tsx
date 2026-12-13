@@ -287,7 +287,7 @@ export function StoreRolesSection({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
           gap: 'var(--space-md)',
         }}
       >
@@ -421,7 +421,7 @@ export function StoreRolesSection({
               className="modal-body"
               style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}
             >
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr', gap: 'var(--space-md)' }}>
+              <div className="form-grid-role-header">
                 <div className="input-group">
                   <label className="input-label">{t('Role Name', 'ရာထူးအမည်')} *</label>
                   <input
@@ -491,7 +491,7 @@ export function StoreRolesSection({
 
               {/* Module x Action Matrix */}
               <div className="table-container" style={{ border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)' }}>
-                <table className="table" style={{ marginBottom: 0 }}>
+                <table className="table sticky-first-col" style={{ marginBottom: 0 }}>
                   <thead>
                     <tr>
                       <th>{t('Module / Form', 'ဖောင် / မော်ဂျူး')}</th>

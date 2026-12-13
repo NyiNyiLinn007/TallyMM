@@ -55,10 +55,10 @@ export function SubscriptionInvoiceModal({
       >
         <div
           className="modal-header"
-          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}
         >
           <h3 className="heading-4">{t('Subscription Invoice', 'စာရင်းသွင်းမှု ပြေစာ')}</h3>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginLeft: 'auto' }}>
             <button
               type="button"
               className={`btn btn-sm ${paperSize === 'A4' ? 'btn-primary' : 'btn-secondary'}`}

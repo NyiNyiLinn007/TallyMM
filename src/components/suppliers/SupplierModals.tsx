@@ -91,7 +91,8 @@ export function SupplierFormModal({
             <X size={16} strokeWidth={1.75} />
           </button>
         </div>
-        <div className="modal-body" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-md)' }}>
+        <div className="modal-body">
+          <div className="form-grid-2">
           <div className="input-group" style={{ gridColumn: '1 / -1' }}>
             <label className="input-label">{t('Supplier Name *', 'ပေးသွင်းသူအမည် *')}</label>
             <input
@@ -151,6 +152,7 @@ export function SupplierFormModal({
               onChange={(e) => onChange('notes', e.target.value)}
               placeholder={t('Payment terms, delivery days, etc.', 'ငွေပေးချေမှုစည်းကမ်း၊ ပို့ဆောင်ရက် စသည်')}
             />
+          </div>
           </div>
         </div>
         <div className="modal-footer">
@@ -349,7 +351,7 @@ export function SupplierDetailModal({
           </button>
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-sm)', fontSize: 'var(--text-sm)' }}>
+          <div className="form-grid-2" style={{ gap: 'var(--space-sm)', fontSize: 'var(--text-sm)' }}>
             <div><strong>{t('Contact', 'ဆက်သွယ်သူ')}:</strong> {supplier.contactPerson || '—'}</div>
             <div><strong>{t('phone')}:</strong> {supplier.phone || '—'}</div>
             <div><strong>{t('Email', 'အီးမေးလ်')}:</strong> {supplier.email || '—'}</div>

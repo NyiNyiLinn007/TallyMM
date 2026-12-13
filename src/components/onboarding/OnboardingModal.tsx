@@ -194,7 +194,7 @@ export function OnboardingModal({ activeStore }: OnboardingModalProps) {
               </p>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-sm)' }}>
+            <div className="form-grid-2" style={{ gap: 'var(--space-sm)' }}>
               <div className="input-group">
                 <label className="input-label">{t('Shop Name (English)', 'ဆိုင်အမည် (EN)')}</label>
                 <input

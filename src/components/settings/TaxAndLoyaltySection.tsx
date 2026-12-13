@@ -116,13 +116,7 @@ export function TaxAndLoyaltySection({
             {t('Configure tax and currency settings', 'အခွန်နှင့်ငွေကြေးဆက်တင်များ')}
           </p>
         </div>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 'var(--space-md)',
-          }}
-        >
+        <div className="form-grid-2">
           <div className="input-group">
             <label className="input-label">{t('Tax Rate (%)', 'အခွန်နှုန်း (%)')}</label>
             <input
@@ -199,13 +193,7 @@ export function TaxAndLoyaltySection({
             {t('Enable Loyalty Points Program', 'ပွိုင့်အစီအစဉ် ဖွင့်ထားမည်')}
           </label>
         </div>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 'var(--space-md)',
-          }}
-        >
+        <div className="form-grid-2">
           <div className="input-group">
             <label className="input-label">
               {t('Spend Amount per 1 Point (MMK)', '၁ ပွိုင့်ရရှိရန် ဝယ်ယူရမည့်ပမာဏ (ကျပ်)')}

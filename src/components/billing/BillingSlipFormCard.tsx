@@ -271,7 +271,10 @@ export function BillingSlipFormCard({
         </div>
       ) : (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: requestType === 'PLAN_UPGRADE' ? '1fr 1fr' : '1fr', gap: 'var(--space-sm)' }}>
+          <div
+            className={requestType === 'PLAN_UPGRADE' ? 'form-grid-2' : undefined}
+            style={{ gap: 'var(--space-sm)' }}
+          >
             {requestType === 'PLAN_UPGRADE' && (
               <div className="input-group">
                 <label className="input-label">{t('Select Plan', 'Plan ရွေးပါ')}</label>
@@ -310,7 +313,7 @@ export function BillingSlipFormCard({
           </div>
 
           {/* Extra Product, User & Branch Add-On Selectors */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 'var(--space-sm)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 'var(--space-sm)', alignItems: 'end' }}>
             <div className="input-group">
               <label className="input-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <Package size={13} />
@@ -443,7 +446,7 @@ export function BillingSlipFormCard({
             onPreviewImage={onPreviewImage}
           />
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-sm)' }}>
+          <div className="form-grid-2" style={{ gap: 'var(--space-sm)', alignItems: 'end' }}>
             <div className="input-group">
               <label className="input-label">{t('Transaction Ref / Last 6-12 Digits', 'ငွေလွှဲနံပါတ် (Ref)')} *</label>
               <input

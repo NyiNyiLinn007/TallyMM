@@ -92,13 +92,7 @@ export function BusinessProfileSection({
           {t('Basic information about your business', 'သင့်လုပ်ငန်းအခြေခံအချက်အလက်')}
         </p>
       </div>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 'var(--space-md)',
-        }}
-      >
+      <div className="form-grid-2">
         <div className="input-group">
           <label className="input-label">
             {t('Business Name (English)', 'လုပ်ငန်းအမည် (အင်္ဂလိပ်)')}

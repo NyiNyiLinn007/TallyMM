@@ -22,6 +22,14 @@ export function StoreSwitcher({ activeStore, stores, collapsed }: StoreSwitcherP
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const handleClosePopovers = () => setOpen(false);
+    window.addEventListener('tallymm:close-popovers', handleClosePopovers);
+    return () => {
+      window.removeEventListener('tallymm:close-popovers', handleClosePopovers);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     function handleOutside(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
