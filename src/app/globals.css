@@ -3192,6 +3192,11 @@ kbd {
   z-index: 3;
 }
 
+.table.sticky-first-col tr:hover td:first-child:not([colspan]),
+[data-theme="light"] .table.sticky-first-col tr:hover td:first-child:not([colspan]) {
+  background: var(--bg-secondary);
+}
+
 .modal-body .table-container {
   flex-shrink: 0;
 }
