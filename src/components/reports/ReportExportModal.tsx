@@ -173,6 +173,8 @@ export function ReportSummaryPrintModal({
 
   const totalExpenses = data.summary.totalExpenses ?? 0;
   const netProfit = data.summary.netProfit ?? data.summary.totalProfit - totalExpenses;
+  const formatSignedCurrency = (val: number) =>
+    val < 0 ? `-${formatCurrency(Math.abs(val))}` : formatCurrency(val);
 
   const handlePrint = () => {
     void printElementById('report-pnl-print-area', {
@@ -268,30 +270,31 @@ export function ReportSummaryPrintModal({
             </div>
 
             <div style={{ marginBottom: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                 <span>Total Sales Orders:</span>
-                <strong>{data.summary.totalSalesCount}</strong>
+                <strong style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{data.summary.totalSalesCount}</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                 <span>Total Revenue (စုစုပေါင်းဝင်ငွေ):</span>
-                <strong>{formatCurrency(data.summary.totalRevenue)}</strong>
+                <strong style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSignedCurrency(data.summary.totalRevenue)}</strong>
               </div>
               {(data.summary.totalTax ?? 0) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                   <span>Sales Tax (အရောင်းအခွန်):</span>
-                  <span>-{formatCurrency(data.summary.totalTax ?? 0)}</span>
+                  <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>-{formatCurrency(data.summary.totalTax ?? 0)}</span>
                 </div>
               )}
               {canViewCostAndProfit && (
                 <>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                     <span>Cost of Goods Sold (COGS):</span>
-                    <span>-{formatCurrency(data.summary.totalCost)}</span>
+                    <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>-{formatCurrency(data.summary.totalCost)}</span>
                   </div>
                   <div
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
+                      gap: 8,
                       borderTop: '1px dashed #000',
                       paddingTop: 4,
                       marginTop: 4,
@@ -299,19 +302,20 @@ export function ReportSummaryPrintModal({
                     }}
                   >
                     <span>Gross Profit (အကြမ်းအမြတ်):</span>
-                    <span>{formatCurrency(data.summary.totalProfit)}</span>
+                    <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSignedCurrency(data.summary.totalProfit)}</span>
                   </div>
                 </>
               )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
                 <span>Operating Expenses (အသုံးစရိတ်):</span>
-                <span>-{formatCurrency(totalExpenses)}</span>
+                <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>-{formatCurrency(totalExpenses)}</span>
               </div>
               {canViewCostAndProfit && (
                 <div
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
+                    gap: 8,
                     borderTop: '2px solid #000',
                     paddingTop: 6,
                     marginTop: 6,
@@ -320,7 +324,7 @@ export function ReportSummaryPrintModal({
                   }}
                 >
                   <span>NET PROFIT (အသားတင်အမြတ်):</span>
-                  <span>{formatCurrency(netProfit)}</span>
+                  <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSignedCurrency(netProfit)}</span>
                 </div>
               )}
             </div>
@@ -331,12 +335,12 @@ export function ReportSummaryPrintModal({
                 {data.paymentBreakdown.map((pm) => (
                   <div
                     key={pm.method}
-                    style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}
+                    style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 2 }}
                   >
                     <span>
                       {getPaymentMethodLabel(pm.method, t)} ({pm.count})
                     </span>
-                    <span>{formatCurrency(pm.amount)}</span>
+                    <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{formatSignedCurrency(pm.amount)}</span>
                   </div>
                 ))}
               </div>

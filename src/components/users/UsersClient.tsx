@@ -312,20 +312,22 @@ export function UsersClient({
           </p>
         </div>
         {activeTab === 'users' && canEditUsers && (
-          <button
-            className="btn btn-primary"
-            onClick={openAdd}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Plus size={16} strokeWidth={2} />
-            {t('Add User', 'အသုံးပြုသူထည့်ရန်')}
-          </button>
+          <div className="page-actions">
+            <button
+              className="btn btn-primary"
+              onClick={openAdd}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Plus size={16} strokeWidth={2} />
+              {t('Add User', 'အသုံးပြုသူထည့်ရန်')}
+            </button>
+          </div>
         )}
       </div>
 
       <div className="page-body">
         {canManageRoles && canViewUsers && (
-          <div style={{ display: 'flex', gap: 8, marginBottom: 'var(--space-lg)' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 'var(--space-lg)' }}>
             <button
               type="button"
               className={`btn ${activeTab === 'users' ? 'btn-primary' : 'btn-secondary'}`}

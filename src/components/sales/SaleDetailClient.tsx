@@ -56,10 +56,7 @@ export function SaleDetailClient({
   return (
     <div className="page-body">
       {/* Action Buttons (Print Receipt + Manager/Admin Refund/Void) */}
-      <div
-        className="flex gap-sm no-print"
-        style={{ justifyContent: 'flex-end', marginBottom: 'var(--space-md)', flexWrap: 'wrap' }}
-      >
+      <div className="sale-detail-actions no-print">
         <button
           className="btn btn-secondary btn-sm"
           onClick={() => setShowReceipt(true)}

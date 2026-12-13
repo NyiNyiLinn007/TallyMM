@@ -62,7 +62,7 @@ export function QuotationPrintModal({
                 {businessAddress && <div style={{ fontSize: 12, color: '#334155' }}>{businessAddress}</div>}
                 {businessPhone && <div style={{ fontSize: 12, color: '#334155' }}>Tel: {businessPhone}</div>}
               </div>
-              <div style={{ textAlign: 'right' }}>
+              <div className="print-doc-header-meta">
                 <div style={{ fontSize: 16, fontWeight: 800, color: '#b45309' }}>
                   {t('QUOTATION / PROFORMA', 'ဈေးနှုန်းကမ်းလှမ်းလွှာ')}
                 </div>

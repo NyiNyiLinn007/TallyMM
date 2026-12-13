@@ -1510,7 +1510,7 @@ export default function PaymentModal({
         </div>
 
         {/* Footer */}
-        <div className="modal-footer">
+        <div className="modal-footer payment-modal-footer">
           <button
             className="btn btn-secondary"
             onClick={onClose}

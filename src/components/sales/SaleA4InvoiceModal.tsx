@@ -84,7 +84,7 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
                   {businessPhone && <div style={{ fontSize: 11, color: '#334155' }}>Tel: {businessPhone}</div>}
                 </div>
               </div>
-              <div style={{ textAlign: 'right' }}>
+              <div className="print-doc-header-meta">
                 <div style={{ fontSize: 16, fontWeight: 800, color: '#b45309' }}>
                   {docType === 'INVOICE' ? 'INVOICE' : 'DELIVERY ORDER'}
                 </div>

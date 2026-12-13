@@ -165,7 +165,7 @@ export function LandingPage({
             style={{
               fontSize: 'clamp(2rem, 4.2vw, 3rem)',
               fontWeight: 800,
-              lineHeight: 1.15,
+              lineHeight: language === 'mm' ? 1.38 : 1.15,
               letterSpacing: '-0.025em',
               marginBottom: 16,
             }}
@@ -244,6 +244,8 @@ export function LandingPage({
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '8px 10px',
               paddingBottom: 12,
               marginBottom: 14,
               borderBottom: '1px solid var(--border-subtle)',
