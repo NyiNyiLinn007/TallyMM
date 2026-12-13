@@ -1,5 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {
+  shouldForwardInboundEmail,
+  verifySvixWebhookSignature,
+} from '@/services/inboundEmailService';
 import {
   calculateTax,
   extractProductInitials,
@@ -1676,6 +1681,76 @@ describe('Audit v2 Critical & High Regressions', () => {
         adminReply: 'Great suggestion — planned for our next release!',
       }).success,
       true
+    );
+
+    // Resend/Svix inbound webhook HMAC-SHA256 verification & loop guard
+    const rawSecret = Buffer.from('tallymm-test-webhook-secret-32b!');
+    const whsec = `whsec_${rawSecret.toString('base64')}`;
+    const svixId = 'msg_test_001';
+    const svixTs = '1797156000';
+    const rawBody = JSON.stringify({ type: 'email.received', data: { email_id: 'em_123' } });
+    const validSig = crypto
+      .createHmac('sha256', rawSecret)
+      .update(`${svixId}.${svixTs}.${rawBody}`, 'utf8')
+      .digest('base64');
+
+    assert.equal(
+      verifySvixWebhookSignature({
+        rawBody,
+        headers: { id: svixId, timestamp: svixTs, signature: `v1,${validSig}` },
+        secret: whsec,
+        nowMs: 1797156010 * 1000,
+      }).valid,
+      true
+    );
+    // Multi-signature rotation header should still match
+    assert.equal(
+      verifySvixWebhookSignature({
+        rawBody,
+        headers: { id: svixId, timestamp: svixTs, signature: `v1,badSig== v1,${validSig}` },
+        secret: whsec,
+        nowMs: 1797156010 * 1000,
+      }).valid,
+      true
+    );
+    // Tampered payload rejected
+    assert.equal(
+      verifySvixWebhookSignature({
+        rawBody: rawBody + ' ',
+        headers: { id: svixId, timestamp: svixTs, signature: `v1,${validSig}` },
+        secret: whsec,
+        nowMs: 1797156010 * 1000,
+      }).valid,
+      false
+    );
+    // Expired timestamp (>5 min) rejected
+    assert.equal(
+      verifySvixWebhookSignature({
+        rawBody,
+        headers: { id: svixId, timestamp: svixTs, signature: `v1,${validSig}` },
+        secret: whsec,
+        nowMs: (1797156000 + 400) * 1000,
+      }).valid,
+      false
+    );
+    // Loop prevention guard
+    assert.equal(
+      shouldForwardInboundEmail({
+        from: 'Customer <buyer@gmail.com>',
+        subject: 'Need help',
+        forwardFromAddress: 'TallyMM <noreply@tallymm.shop>',
+        forwardToAddress: 'tallymm.app@gmail.com',
+      }).allowed,
+      true
+    );
+    assert.equal(
+      shouldForwardInboundEmail({
+        from: 'TallyMM <noreply@tallymm.shop>',
+        subject: 'Auto loop',
+        forwardFromAddress: 'TallyMM <noreply@tallymm.shop>',
+        forwardToAddress: 'tallymm.app@gmail.com',
+      }).allowed,
+      false
     );
   });
 });

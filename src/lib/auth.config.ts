@@ -50,6 +50,7 @@ export const PUBLIC_API_PATHS = [
   '/api/health',
   '/api/plans/public',
   '/api/cron/subscriptions',
+  '/api/webhooks/resend-inbound',
 ] as const;
 
 export function isPublicPath(pathname: string): boolean {
