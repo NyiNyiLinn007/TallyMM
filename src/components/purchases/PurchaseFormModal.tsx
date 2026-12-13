@@ -274,63 +274,78 @@ export function PurchaseFormModal({
                   key={idx}
                   className={`po-line-grid${canViewCost ? '' : ' po-no-cost'}`}
                 >
-                  <select
-                    className="input"
-                    value={row.productId}
-                    onChange={(e) => handleSelectProduct(idx, e.target.value)}
-                    style={{ fontSize: 12 }}
-                  >
-                    <option value="">{t('Select product...', 'ကုန်ပစ္စည်း ရွေးပါ...')}</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.sku} · {p.unit})
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    className="input"
-                    min="0.001"
-                    step="any"
-                    placeholder={t('Qty', 'အရေအတွက်')}
-                    value={row.quantity}
-                    onChange={(e) =>
-                      setRows(rows.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))
-                    }
-                    style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
-                  />
-                  {canViewCost && (
+                  <div className="line-field">
+                    <span className="mobile-field-label">{t('Product', 'ကုန်ပစ္စည်း')}</span>
+                    <select
+                      className="input"
+                      value={row.productId}
+                      onChange={(e) => handleSelectProduct(idx, e.target.value)}
+                      style={{ fontSize: 12 }}
+                    >
+                      <option value="">{t('Select product...', 'ကုန်ပစ္စည်း ရွေးပါ...')}</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.sku} · {p.unit})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="line-field">
+                    <span className="mobile-field-label">{t('Qty', 'အရေအတွက်')}</span>
                     <input
                       type="number"
                       className="input"
-                      min="0"
-                      placeholder={t('Unit Cost', 'အရင်းဈေး')}
-                      value={row.unitCost}
+                      min="0.001"
+                      step="any"
+                      placeholder={t('Qty', 'အရေအတွက်')}
+                      value={row.quantity}
                       onChange={(e) =>
-                        setRows(rows.map((r, i) => (i === idx ? { ...r, unitCost: e.target.value } : r)))
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))
                       }
                       style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
                     />
+                  </div>
+                  {canViewCost && (
+                    <div className="line-field">
+                      <span className="mobile-field-label">{t('Unit Cost (K)', 'အရင်းဈေး (K)')}</span>
+                      <input
+                        type="number"
+                        className="input"
+                        min="0"
+                        placeholder={t('Unit Cost', 'အရင်းဈေး')}
+                        value={row.unitCost}
+                        onChange={(e) =>
+                          setRows(rows.map((r, i) => (i === idx ? { ...r, unitCost: e.target.value } : r)))
+                        }
+                        style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
+                      />
+                    </div>
                   )}
-                  <input
-                    type="text"
-                    className="input"
-                    placeholder={t('Batch #', 'အသုတ်နံပါတ်')}
-                    value={row.batchNumber}
-                    onChange={(e) =>
-                      setRows(rows.map((r, i) => (i === idx ? { ...r, batchNumber: e.target.value } : r)))
-                    }
-                    style={{ fontSize: 12 }}
-                  />
-                  <input
-                    type="date"
-                    className="input"
-                    value={row.expiryDate}
-                    onChange={(e) =>
-                      setRows(rows.map((r, i) => (i === idx ? { ...r, expiryDate: e.target.value } : r)))
-                    }
-                    style={{ fontSize: 11 }}
-                  />
+                  <div className="line-field">
+                    <span className="mobile-field-label">{t('Batch #', 'အသုတ်နံပါတ်')}</span>
+                    <input
+                      type="text"
+                      className="input"
+                      placeholder={t('Batch #', 'အသုတ်နံပါတ်')}
+                      value={row.batchNumber}
+                      onChange={(e) =>
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, batchNumber: e.target.value } : r)))
+                      }
+                      style={{ fontSize: 12 }}
+                    />
+                  </div>
+                  <div className="line-field">
+                    <span className="mobile-field-label">{t('Expiry Date', 'သက်တမ်းကုန်ရက်')}</span>
+                    <input
+                      type="date"
+                      className="input"
+                      value={row.expiryDate}
+                      onChange={(e) =>
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, expiryDate: e.target.value } : r)))
+                      }
+                      style={{ fontSize: 11 }}
+                    />
+                  </div>
                   {rows.length > 1 && (
                     <button
                       type="button"

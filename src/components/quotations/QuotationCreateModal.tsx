@@ -247,70 +247,85 @@ export function QuotationCreateModal({
                 const fractional = isFractionalUnit(activeUnitName);
                 return (
                   <div key={idx} className="quote-line-grid">
-                    <select
-                      className="input"
-                      value={row.productId}
-                      onChange={(e) => handleSelectProduct(idx, e.target.value)}
-                    >
-                      <option value="">{t('Select product...', 'ပစ္စည်းရွေးပါ...')}</option>
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.sku})
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      className="input"
-                      value={row.productUnitId}
-                      disabled={!product || product.productUnits.length === 0}
-                      onChange={(e) => handleSelectUnit(idx, e.target.value)}
-                    >
-                      <option value="">{product?.unit || 'pcs'}</option>
-                      {(product?.productUnits ?? []).map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.unitName} (×{u.conversionFactor})
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      min={fractional ? '0.01' : '1'}
-                      step={fractional ? 'any' : '1'}
-                      className="input"
-                      value={row.quantity}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r))
-                        )
-                      }
-                      placeholder="Qty"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      className="input"
-                      disabled={!canOverridePrice}
-                      value={row.unitPrice}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, unitPrice: e.target.value } : r))
-                        )
-                      }
-                      placeholder="Price"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      className="input"
-                      disabled={!canOverridePrice}
-                      value={row.discount}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, discount: e.target.value } : r))
-                        )
-                      }
-                      placeholder="Disc"
-                    />
+                    <div className="line-field">
+                      <span className="mobile-field-label">{t('Product', 'ကုန်ပစ္စည်း')}</span>
+                      <select
+                        className="input"
+                        value={row.productId}
+                        onChange={(e) => handleSelectProduct(idx, e.target.value)}
+                      >
+                        <option value="">{t('Select product...', 'ပစ္စည်းရွေးပါ...')}</option>
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.sku})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="line-field">
+                      <span className="mobile-field-label">{t('Unit', 'ယူနစ်')}</span>
+                      <select
+                        className="input"
+                        value={row.productUnitId}
+                        disabled={!product || product.productUnits.length === 0}
+                        onChange={(e) => handleSelectUnit(idx, e.target.value)}
+                      >
+                        <option value="">{product?.unit || 'pcs'}</option>
+                        {(product?.productUnits ?? []).map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.unitName} (×{u.conversionFactor})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="line-field">
+                      <span className="mobile-field-label">{t('Qty', 'အရေအတွက်')}</span>
+                      <input
+                        type="number"
+                        min={fractional ? '0.01' : '1'}
+                        step={fractional ? 'any' : '1'}
+                        className="input"
+                        value={row.quantity}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r))
+                          )
+                        }
+                        placeholder="Qty"
+                      />
+                    </div>
+                    <div className="line-field">
+                      <span className="mobile-field-label">{t('Unit Price (K)', 'ဈေးနှုန်း (K)')}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        className="input"
+                        disabled={!canOverridePrice}
+                        value={row.unitPrice}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, unitPrice: e.target.value } : r))
+                          )
+                        }
+                        placeholder="Price"
+                      />
+                    </div>
+                    <div className="line-field">
+                      <span className="mobile-field-label">{t('Discount (K)', 'လျှော့ဈေး (K)')}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        className="input"
+                        disabled={!canOverridePrice}
+                        value={row.discount}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, discount: e.target.value } : r))
+                          )
+                        }
+                        placeholder="Disc"
+                      />
+                    </div>
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm line-item-remove"

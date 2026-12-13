@@ -490,7 +490,14 @@ export function StoreRolesSection({
               )}
 
               {/* Module x Action Matrix */}
-              <div className="table-container" style={{ border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)' }}>
+              <div
+                className="table-container"
+                style={{
+                  border: '1px solid var(--border-default)',
+                  borderRadius: 'var(--radius-md)',
+                  flexShrink: 0,
+                }}
+              >
                 <table className="table sticky-first-col" style={{ marginBottom: 0 }}>
                   <thead>
                     <tr>

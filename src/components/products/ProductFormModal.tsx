@@ -522,70 +522,85 @@ export function ProductFormModal({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {formData.productUnits.map((row, idx) => (
                     <div key={idx} className="product-unit-grid">
-                      <input
-                        type="text"
-                        className="input"
-                        placeholder={t('Unit (e.g. carton)', 'ယူနစ် (ဥပမာ carton)')}
-                        value={row.unitName}
-                        onChange={(e) => {
-                          const next = [...formData.productUnits];
-                          next[idx] = { ...row, unitName: e.target.value };
-                          onChange('productUnits', next);
-                        }}
-                        style={{ fontSize: 12 }}
-                      />
-                      <input
-                        type="text"
-                        className="input"
-                        placeholder={t('MM label (opt.)', 'မြန်မာအမည်')}
-                        value={row.nameMm}
-                        onChange={(e) => {
-                          const next = [...formData.productUnits];
-                          next[idx] = { ...row, nameMm: e.target.value };
-                          onChange('productUnits', next);
-                        }}
-                        style={{ fontSize: 12 }}
-                      />
-                      <input
-                        type="number"
-                        className="input"
-                        min="0.001"
-                        step="any"
-                        placeholder={`× ${formData.unit}`}
-                        title={t(`Number of base units (${formData.unit}) per 1 unit`, `၁ ယူနစ်တွင် ပါဝင်သည့် ${formData.unit} အရေအတွက်`)}
-                        value={row.conversionFactor}
-                        onChange={(e) => {
-                          const next = [...formData.productUnits];
-                          next[idx] = { ...row, conversionFactor: e.target.value };
-                          onChange('productUnits', next);
-                        }}
-                        style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
-                      />
-                      <input
-                        type="number"
-                        className="input"
-                        min="0"
-                        placeholder={t('Price (K)', 'ဈေးနှုန်း (K)')}
-                        value={row.sellingPrice}
-                        onChange={(e) => {
-                          const next = [...formData.productUnits];
-                          next[idx] = { ...row, sellingPrice: e.target.value };
-                          onChange('productUnits', next);
-                        }}
-                        style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
-                      />
-                      <input
-                        type="text"
-                        className="input"
-                        placeholder={t('Unit Barcode (optional)', 'ဘားကုဒ် (ရှိပါက)')}
-                        value={row.barcode}
-                        onChange={(e) => {
-                          const next = [...formData.productUnits];
-                          next[idx] = { ...row, barcode: e.target.value };
-                          onChange('productUnits', next);
-                        }}
-                        style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
-                      />
+                      <div className="line-field">
+                        <span className="mobile-field-label">{t('Unit Name', 'ယူနစ်အမည်')}</span>
+                        <input
+                          type="text"
+                          className="input"
+                          placeholder={t('Unit (e.g. carton)', 'ယူနစ် (ဥပမာ carton)')}
+                          value={row.unitName}
+                          onChange={(e) => {
+                            const next = [...formData.productUnits];
+                            next[idx] = { ...row, unitName: e.target.value };
+                            onChange('productUnits', next);
+                          }}
+                          style={{ fontSize: 12 }}
+                        />
+                      </div>
+                      <div className="line-field">
+                        <span className="mobile-field-label">{t('MM Label', 'မြန်မာအမည်')}</span>
+                        <input
+                          type="text"
+                          className="input"
+                          placeholder={t('MM label (opt.)', 'မြန်မာအမည်')}
+                          value={row.nameMm}
+                          onChange={(e) => {
+                            const next = [...formData.productUnits];
+                            next[idx] = { ...row, nameMm: e.target.value };
+                            onChange('productUnits', next);
+                          }}
+                          style={{ fontSize: 12 }}
+                        />
+                      </div>
+                      <div className="line-field">
+                        <span className="mobile-field-label">{`× ${formData.unit}`}</span>
+                        <input
+                          type="number"
+                          className="input"
+                          min="0.001"
+                          step="any"
+                          placeholder={`× ${formData.unit}`}
+                          title={t(`Number of base units (${formData.unit}) per 1 unit`, `၁ ယူနစ်တွင် ပါဝင်သည့် ${formData.unit} အရေအတွက်`)}
+                          value={row.conversionFactor}
+                          onChange={(e) => {
+                            const next = [...formData.productUnits];
+                            next[idx] = { ...row, conversionFactor: e.target.value };
+                            onChange('productUnits', next);
+                          }}
+                          style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
+                        />
+                      </div>
+                      <div className="line-field">
+                        <span className="mobile-field-label">{t('Selling Price (K)', 'ရောင်းဈေး (K)')}</span>
+                        <input
+                          type="number"
+                          className="input"
+                          min="0"
+                          placeholder={t('Price (K)', 'ဈေးနှုန်း (K)')}
+                          value={row.sellingPrice}
+                          onChange={(e) => {
+                            const next = [...formData.productUnits];
+                            next[idx] = { ...row, sellingPrice: e.target.value };
+                            onChange('productUnits', next);
+                          }}
+                          style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
+                        />
+                      </div>
+                      <div className="line-field">
+                        <span className="mobile-field-label">{t('Unit Barcode', 'ယူနစ် ဘားကုဒ်')}</span>
+                        <input
+                          type="text"
+                          className="input"
+                          placeholder={t('Unit Barcode (optional)', 'ဘားကုဒ် (ရှိပါက)')}
+                          value={row.barcode}
+                          onChange={(e) => {
+                            const next = [...formData.productUnits];
+                            next[idx] = { ...row, barcode: e.target.value };
+                            onChange('productUnits', next);
+                          }}
+                          style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}
+                        />
+                      </div>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm line-item-remove"

@@ -3178,8 +3178,8 @@ kbd {
   border-bottom: 1px solid var(--border-default);
 }
 
-.sticky-first-col th:first-child,
-.sticky-first-col td:first-child {
+.sticky-first-col th:first-child:not([colspan]),
+.sticky-first-col td:first-child:not([colspan]) {
   position: sticky;
   left: 0;
   z-index: 2;
@@ -3187,9 +3187,21 @@ kbd {
   box-shadow: 1px 0 0 var(--border-subtle);
 }
 
-.sticky-first-col thead th:first-child {
+.sticky-first-col thead th:first-child:not([colspan]) {
   background: var(--bg-secondary);
   z-index: 3;
+}
+
+.modal-body .table-container {
+  flex-shrink: 0;
+}
+
+.mobile-field-label {
+  display: none;
+}
+
+.line-field {
+  min-width: 0;
 }
 
 .public-nav-desktop-links {
@@ -3267,6 +3279,15 @@ kbd {
   .quote-line-grid .line-item-remove {
     grid-column: 1 / -1;
     justify-self: end;
+  }
+
+  .mobile-field-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+    line-height: 1.2;
   }
 
   .sales-search-group {

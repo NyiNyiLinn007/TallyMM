@@ -187,11 +187,11 @@ export function AgingReportTab({ canExportData = true }: { canExportData?: boole
                   <tr>
                     <th>{view === 'AR' ? t('Customer', 'ဖောက်သည်') : t('Supplier', 'ပေးသွင်းသူ')}</th>
                     <th>{t('Oldest Invoice', 'အဟောင်းဆုံးရက်')}</th>
-                    <th style={{ textAlign: 'right' }}>0–30d</th>
-                    <th style={{ textAlign: 'right' }}>31–60d</th>
-                    <th style={{ textAlign: 'right' }}>61–90d</th>
-                    <th style={{ textAlign: 'right' }}>90+d</th>
-                    <th style={{ textAlign: 'right' }}>{t('Total Due', 'စုစုပေါင်း')}</th>
+                    <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>0–30d</th>
+                    <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>31–60d</th>
+                    <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>61–90d</th>
+                    <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>90+d</th>
+                    <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{t('Total Due', 'စုစုပေါင်း')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -205,22 +205,22 @@ export function AgingReportTab({ canExportData = true }: { canExportData?: boole
                           </div>
                         )}
                       </td>
-                      <td style={{ fontSize: 'var(--text-xs)' }}>
+                      <td style={{ fontSize: 'var(--text-xs)', whiteSpace: 'nowrap' }}>
                         {row.oldestDate ? formatDate(row.oldestDate) : '—'}
                       </td>
-                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
                         {row.d0_30 > 0 ? formatCurrency(row.d0_30) : '—'}
                       </td>
-                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', color: row.d31_60 > 0 ? 'var(--warning)' : undefined }}>
+                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', color: row.d31_60 > 0 ? 'var(--warning)' : undefined }}>
                         {row.d31_60 > 0 ? formatCurrency(row.d31_60) : '—'}
                       </td>
-                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', color: row.d61_90 > 0 ? 'var(--warning)' : undefined }}>
+                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', color: row.d61_90 > 0 ? 'var(--warning)' : undefined }}>
                         {row.d61_90 > 0 ? formatCurrency(row.d61_90) : '—'}
                       </td>
-                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: row.d90_plus > 0 ? 700 : 400, color: row.d90_plus > 0 ? 'var(--danger)' : undefined }}>
+                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', fontWeight: row.d90_plus > 0 ? 700 : 400, color: row.d90_plus > 0 ? 'var(--danger)' : undefined }}>
                         {row.d90_plus > 0 ? formatCurrency(row.d90_plus) : '—'}
                       </td>
-                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--danger)' }}>
+                      <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', fontWeight: 700, color: 'var(--danger)' }}>
                         {formatCurrency(row.totalDue)}
                       </td>
                     </tr>
