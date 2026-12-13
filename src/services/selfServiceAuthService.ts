@@ -47,7 +47,7 @@ export async function registerSelfServiceAccount(
   const platform = await getPlatformConfig({ bypassCache: true });
   if (platform.maintenanceMode) {
     throw new ApiError(
-      'ShwePOS is currently undergoing scheduled maintenance. New signups are temporarily paused.',
+      'TallyMM is currently undergoing scheduled maintenance. New signups are temporarily paused.',
       503,
       'MAINTENANCE_MODE'
     );

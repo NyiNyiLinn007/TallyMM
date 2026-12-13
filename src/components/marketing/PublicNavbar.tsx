@@ -5,6 +5,7 @@ import { useAppStore } from '@/lib/store';
 import { useI18n } from '@/lib/i18n';
 import { Moon, Sun } from '@/components/ui/Icons';
 import { ThemeAccentPicker } from '@/components/ui/ThemeAccentPicker';
+import { BrandWordmark } from '@/components/ui/BrandLogo';
 
 interface PublicNavbarProps {
   allowSelfRegistration?: boolean;
@@ -45,17 +46,11 @@ export function PublicNavbar({
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 10,
             textDecoration: 'none',
             color: 'var(--text-primary)',
           }}
         >
-          <div className="sidebar-logo-icon" style={{ width: 32, height: 32, fontSize: 16 }}>
-            S
-          </div>
-          <span style={{ fontWeight: 700, fontSize: '1.1rem', letterSpacing: '-0.02em' }}>
-            ShwePOS
-          </span>
+          <BrandWordmark iconSize={32} fontSize="1.15rem" />
         </Link>
 
         <nav style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>

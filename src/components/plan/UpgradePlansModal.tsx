@@ -101,7 +101,7 @@ export function UpgradePlansModal({
           <div>
             <h2 className="heading-3" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Sparkles size={18} strokeWidth={1.75} style={{ color: 'var(--primary)' }} />
-              {t('Compare ShwePOS Plans', 'ShwePOS Plan များ နှိုင်းယှဉ်ကြည့်ရန်')}
+              {t('Compare TallyMM Plans', 'TallyMM Plan များ နှိုင်းယှဉ်ကြည့်ရန်')}
             </h2>
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', marginTop: 2 }}>
               {t(
@@ -421,8 +421,8 @@ export function UpgradePlansModal({
                         .filter(Boolean)
                         .join(' • ')
                     : t(
-                        'Contact your ShwePOS administrator to activate KBZPay / WavePay or a Prepaid Voucher.',
-                        'KBZPay / WavePay သို့မဟုတ် Voucher Code ဖြင့် Plan အဆင့်မြှင့်ရန် ShwePOS စီမံခန့်ခွဲသူထံ ဆက်သွယ်ပါ။'
+                        'Contact your TallyMM administrator to activate KBZPay / WavePay or a Prepaid Voucher.',
+                        'KBZPay / WavePay သို့မဟုတ် Voucher Code ဖြင့် Plan အဆင့်မြှင့်ရန် TallyMM စီမံခန့်ခွဲသူထံ ဆက်သွယ်ပါ။'
                       )}
                 </div>
               </div>

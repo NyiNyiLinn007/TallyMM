@@ -37,8 +37,8 @@ export function scopeStoreSettings(
   isOwner: boolean,
   planFeatures: PlanFeatureFlags
 ): BusinessSettings {
-  const businessName = raw?.businessName || fallbackStoreName || 'ShwePOS';
-  const businessNameMm = raw?.businessNameMm ?? fallbackStoreName ?? 'ရွှေPOS';
+  const businessName = raw?.businessName || fallbackStoreName || 'TallyMM';
+  const businessNameMm = raw?.businessNameMm ?? fallbackStoreName ?? 'TallyMM';
   const currencySymbol = raw?.currencySymbol || 'K';
   const logo = raw?.logo ?? null;
 

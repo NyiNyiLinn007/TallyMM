@@ -180,7 +180,7 @@ export async function listAuditLogs(filters: ListAuditLogsFilters) {
         user: l.user
           ? {
               id: l.user.id,
-              name: isExternalPlatformAdmin ? 'ShwePOS Platform Support' : l.user.name,
+              name: isExternalPlatformAdmin ? 'TallyMM Platform Support' : l.user.name,
               email: isExternalPlatformAdmin ? 'support@shwepos.com' : l.user.email,
               role: isExternalPlatformAdmin
                 ? 'PLATFORM_ADMIN'

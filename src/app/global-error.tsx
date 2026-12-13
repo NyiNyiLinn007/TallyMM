@@ -18,7 +18,7 @@ export default function GlobalError({
           justifyContent: 'center',
           padding: 24,
           background: '#F8FAFC',
-          color: '#0F172A',
+          color: '#0B2449',
           fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
         }}
       >
@@ -33,8 +33,8 @@ export default function GlobalError({
             textAlign: 'center',
           }}
         >
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#D97706', marginBottom: 8 }}>
-            ShwePOS
+          <div style={{ fontSize: 14, fontWeight: 800, color: '#0B2449', marginBottom: 8 }}>
+            Tally<span style={{ color: '#50BCD9' }}>MM</span>
           </div>
           <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 8px' }}>
             Application Error / စနစ်အမှားအယွင်း
@@ -54,7 +54,7 @@ export default function GlobalError({
               type="button"
               onClick={() => reset()}
               style={{
-                background: '#D97706',
+                background: '#1F559E',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: 8,
@@ -70,7 +70,7 @@ export default function GlobalError({
               href="/"
               style={{
                 background: '#F1F5F9',
-                color: '#0F172A',
+                color: '#0B2449',
                 border: '1px solid #E2E8F0',
                 borderRadius: 8,
                 padding: '10px 18px',

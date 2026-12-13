@@ -127,8 +127,8 @@ export function SubscriptionBanner({
                       'ပလက်ဖောင်း ပြုပြင်ထိန်းသိမ်းမှုမုဒ် (Maintenance Mode) ဖွင့်ထားပါသည်။ ဆိုင်အသစ်မှတ်ပုံတင်ခြင်း ယာယီရပ်ထားပါသည်။'
                     )
                   : t(
-                      'ShwePOS is currently undergoing scheduled maintenance. Some actions may be temporarily limited.',
-                      'ShwePOS စနစ် ပြုပြင်ထိန်းသိမ်းနေပါသည်။ လုပ်ဆောင်ချက်အချို့ ခေတ္တကန့်သတ်ထားနိုင်ပါသည်။'
+                      'TallyMM is currently undergoing scheduled maintenance. Some actions may be temporarily limited.',
+                      'TallyMM စနစ် ပြုပြင်ထိန်းသိမ်းနေပါသည်။ လုပ်ဆောင်ချက်အချို့ ခေတ္တကန့်သတ်ထားနိုင်ပါသည်။'
                     )}
               </span>
             </div>

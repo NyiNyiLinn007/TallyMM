@@ -105,7 +105,7 @@ export function AuditLogsClient({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `shwepos-audit-logs-${getMyanmarDateKey()}.csv`;
+    a.download = `tallymm-audit-logs-${getMyanmarDateKey()}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

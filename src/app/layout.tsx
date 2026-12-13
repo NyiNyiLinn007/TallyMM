@@ -7,70 +7,73 @@ import { ThemeProvider } from '@/components/ThemeProvider';
 import { GlobalLoadingBar } from '@/components/ui/GlobalLoadingBar';
 
 function resolveMetadataBase(): URL {
-  const raw = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || 'https://shwepos.vercel.app';
+  const raw = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || 'https://tallymm.vercel.app';
   try {
     return new URL(raw);
   } catch {
-    return new URL('https://shwepos.vercel.app');
+    return new URL('https://tallymm.vercel.app');
   }
 }
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBase(),
   title: {
-    default: 'ShwePOS — Enterprise Retail POS for Myanmar (ရွှေPOS)',
-    template: '%s | ShwePOS',
+    default: 'TallyMM — Enterprise Retail POS for Myanmar',
+    template: '%s | TallyMM',
   },
   description:
-    'ShwePOS (ရွှေPOS) is a modern bilingual Point of Sale, inventory, credit ledger, shift cash drawer, and profit analytics platform built for Myanmar retail shops, mini-marts, and pharmacies.',
+    'TallyMM is a modern bilingual (English / Myanmar) Point of Sale, inventory, credit ledger, shift cash drawer, and profit analytics platform built for Myanmar retail shops, mini-marts, and pharmacies.',
   keywords: [
     'POS',
     'Point of Sale',
     'Myanmar POS',
-    'ShwePOS',
-    'ရွှေPOS',
-    'Retail',
+    'TallyMM',
+    'Retail POS',
     'Inventory',
     'Mini-Mart POS',
     'Pharmacy POS',
   ],
-  authors: [{ name: 'ShwePOS Team' }],
+  authors: [{ name: 'TallyMM Team' }],
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'ShwePOS',
+    title: 'TallyMM',
   },
   icons: {
-    icon: '/logo.png',
-    apple: '/logo.png',
+    icon: [
+      { url: '/logo.svg', type: 'image/svg+xml' },
+      { url: '/favicon.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: '/icon-192.png',
   },
   openGraph: {
     type: 'website',
-    siteName: 'ShwePOS',
-    title: 'ShwePOS — Enterprise Retail POS for Myanmar (ရွှေPOS)',
+    siteName: 'TallyMM',
+    title: 'TallyMM — Enterprise Retail POS for Myanmar',
     description:
       'Bilingual EN/MM cloud POS for Myanmar retail stores: barcode checkout, 58mm/80mm thermal receipts, stock & expiry tracking, credit ledger, shifts, and P&L reports.',
     url: '/',
     images: [
       {
-        url: '/logo.png',
+        url: '/icon-512.png',
         width: 512,
         height: 512,
-        alt: 'ShwePOS — Enterprise Retail POS',
+        alt: 'TallyMM — Enterprise Retail POS',
       },
     ],
   },
   twitter: {
     card: 'summary',
-    title: 'ShwePOS — Enterprise Retail POS for Myanmar (ရွှေPOS)',
+    title: 'TallyMM — Enterprise Retail POS for Myanmar',
     description:
       'Bilingual EN/MM cloud POS for Myanmar retail shops: thermal printing, barcode scanning, inventory, credit ledger, and net profit reports.',
-    images: ['/logo.png'],
+    images: ['/icon-512.png'],
   },
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('shwepos-app-store');var parsed=raw?JSON.parse(raw):null;var st=parsed&&parsed.state?parsed.state:null;var t=st&&st.theme==='dark'?'dark':'light';var lightMap={amber:'#D97706',emerald:'#059669',blue:'#2563EB',indigo:'#4F46E5',rose:'#E11D48',slate:'#334155'};var darkMap={amber:'#92400E',emerald:'#065F46',blue:'#1E40AF',indigo:'#3730A3',rose:'#9F1239',slate:'#1E293B'};var a=st&&lightMap[st.accent]?st.accent:'amber';document.documentElement.setAttribute('data-theme',t);document.documentElement.setAttribute('data-accent',a);var tc=t==='dark'?darkMap[a]:lightMap[a];var m=document.querySelector('meta[name="theme-color"]');if(m){m.setAttribute('content',tc);}if(st&&st.language==='mm'){document.documentElement.lang='my';}}catch(e){document.documentElement.setAttribute('data-theme','light');document.documentElement.setAttribute('data-accent','amber');}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('shwepos-app-store');var parsed=raw?JSON.parse(raw):null;var st=parsed&&parsed.state?parsed.state:null;var ver=parsed&&typeof parsed.version==='number'?parsed.version:0;var t=st&&st.theme==='dark'?'dark':'light';var lightMap={cobalt:'#1F559E',emerald:'#059669',amber:'#D97706',indigo:'#4F46E5',rose:'#E11D48',slate:'#334155'};var darkMap={cobalt:'#0B2449',emerald:'#065F46',amber:'#92400E',indigo:'#3730A3',rose:'#9F1239',slate:'#1E293B'};var rawA=st&&st.accent;if(ver<2&&(rawA==='amber'||rawA==='blue')){rawA='cobalt';}var a=rawA&&lightMap[rawA]?rawA:'cobalt';document.documentElement.setAttribute('data-theme',t);document.documentElement.setAttribute('data-accent',a);var tc=t==='dark'?darkMap[a]:lightMap[a];var m=document.querySelector('meta[name="theme-color"]');if(m){m.setAttribute('content',tc);}if(st&&st.language==='mm'){document.documentElement.lang='my';}}catch(e){document.documentElement.setAttribute('data-theme','light');document.documentElement.setAttribute('data-accent','cobalt');}})();`;
 
 export default async function RootLayout({
   children,
@@ -80,9 +83,9 @@ export default async function RootLayout({
   const nonce = (await headers()).get('x-nonce') ?? undefined;
 
   return (
-    <html lang="en" data-theme="light" data-accent="amber" suppressHydrationWarning>
+    <html lang="en" data-theme="light" data-accent="cobalt" suppressHydrationWarning>
       <head>
-        <meta name="theme-color" content="#D97706" />
+        <meta name="theme-color" content="#1F559E" />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>

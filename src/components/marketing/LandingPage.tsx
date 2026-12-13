@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/Icons';
 import { PublicNavbar } from '@/components/marketing/PublicNavbar';
 import { PublicFooter } from '@/components/marketing/PublicFooter';
+import { BrandLogoIcon } from '@/components/ui/BrandLogo';
 import { PricingCardsSection } from '@/components/marketing/PricingCardsSection';
 
 interface LandingPageProps {
@@ -99,9 +100,9 @@ const FAQS = [
     aMm: 'နိုင်ငံတကာ Credit Card မလိုဘဲ KBZPay, WavePay, ဘဏ်ငွေလွှဲ သို့မဟုတ် Prepaid Voucher Code ဖြင့် လွယ်ကူစွာ ငွေပေးချေနိုင်ပါသည်။',
   },
   {
-    qEn: 'Does ShwePOS work with 80mm and 58mm thermal receipt printers?',
+    qEn: 'Does TallyMM work with 80mm and 58mm thermal receipt printers?',
     qMm: '80mm / 58mm Thermal ဘောင်ချာပရင်တာများနှင့် အသုံးပြုလို့ရပါသလား?',
-    aEn: 'Yes. ShwePOS includes a dedicated isolated thermal print engine for 80mm/58mm receipts, Shift X/Z-Reports, Code-128B barcode stickers, and A4 formal invoices.',
+    aEn: 'Yes. TallyMM includes a dedicated isolated thermal print engine for 80mm/58mm receipts, Shift X/Z-Reports, Code-128B barcode stickers, and A4 formal invoices.',
     aMm: 'ရပါသည်။ 80mm/58mm ဘောင်ချာများ၊ Shift X/Z-Report များ၊ Code-128B ဘားကုဒ်စတစ်ကာနှင့် A4 Invoice များအတွက် သီးသန့် Print Engine ပါဝင်ပါသည်။',
   },
   {
@@ -249,11 +250,9 @@ export function LandingPage({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div className="sidebar-logo-icon" style={{ width: 26, height: 26, fontSize: 13 }}>
-                S
-              </div>
+              <BrandLogoIcon size={26} />
               <strong style={{ fontSize: 'var(--text-sm)' }}>
-                {t('ShwePOS Store Workspace', 'ShwePOS ဆိုင်စီမံခန့်ခွဲမှု')}
+                {t('TallyMM Store Workspace', 'TallyMM ဆိုင်စီမံခန့်ခွဲမှု')}
               </strong>
             </div>
             <span className="badge badge-success">{t('Asia/Yangon • MMK', 'မြန်မာစံတော်ချိန် • ကျပ်')}</span>

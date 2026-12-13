@@ -23,7 +23,7 @@ function downloadAgingCsv(report: AgingReport) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `shwepos-aging-${getMyanmarDateKey()}.csv`;
+  a.download = `tallymm-aging-${getMyanmarDateKey()}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

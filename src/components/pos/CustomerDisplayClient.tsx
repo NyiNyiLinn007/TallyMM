@@ -34,7 +34,7 @@ export function CustomerDisplayClient({
     return subscribeCustomerDisplay((next) => setState(next), storeId);
   }, [storeId]);
 
-  const businessName = state?.businessName || defaultBusinessName || 'ShwePOS';
+  const businessName = state?.businessName || defaultBusinessName || 'TallyMM';
   const businessNameMm = state?.businessNameMm ?? defaultBusinessNameMm;
   const logo = state?.logo ?? defaultLogo;
 

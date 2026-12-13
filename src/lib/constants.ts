@@ -1,7 +1,7 @@
 /** User role type. */
 export type UserRole = 'ADMIN' | 'MANAGER' | 'CASHIER';
 
-/** Payment methods accepted by ShwePOS. */
+/** Payment methods accepted by TallyMM. */
 export const PAYMENT_METHODS = [
   { value: 'CASH', icon: '' },
   { value: 'CARD', icon: '' },
@@ -251,8 +251,8 @@ export const NAV_ITEMS = [
 export const PAGE_SIZES = [10, 25, 50, 100] as const;
 
 /** App name. */
-export const APP_NAME = 'ShwePOS';
-export const APP_NAME_MM = 'ရွှေPOS';
+export const APP_NAME = 'TallyMM';
+export const APP_NAME_MM = 'TallyMM';
 
 /** Currency settings. */
 export const CURRENCY_SYMBOL = 'K';

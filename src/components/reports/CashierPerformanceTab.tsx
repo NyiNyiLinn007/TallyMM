@@ -54,7 +54,7 @@ function downloadCashierCsv(report: CashierPerformanceReport) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `shwepos-cashier-performance-${getMyanmarDateKey()}.csv`;
+  a.download = `tallymm-cashier-performance-${getMyanmarDateKey()}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

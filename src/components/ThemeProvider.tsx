@@ -32,7 +32,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    const safeAccent = accent || 'amber';
+    const safeAccent = accent || 'cobalt';
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-accent', safeAccent);
     document.documentElement.lang = language === 'mm' ? 'my' : 'en';

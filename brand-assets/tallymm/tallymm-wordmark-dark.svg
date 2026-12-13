@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 480" width="1480" height="480" fill="none">
+  <g transform="translate(80, 56) scale(0.71875)">
+    <rect x="0" y="0" width="512" height="512" rx="112" fill="#1F559E" />
+  <!-- Top Horizontal Tally Bars -->
+  <rect x="98" y="106" width="316" height="24" fill="#50BCD9" />
+  <rect x="98" y="154" width="316" height="24" fill="#FFFFFF" />
+  <!-- Four Vertical Tally Pillar Bars -->
+  <rect x="172" y="210" width="24" height="198" fill="#FFFFFF" />
+  <rect x="220" y="210" width="24" height="198" fill="#FFFFFF" />
+  <rect x="268" y="210" width="24" height="198" fill="#50BCD9" />
+  <rect x="316" y="210" width="24" height="198" fill="#50BCD9" />
+  </g>
+  <text
+    x="512"
+    y="314"
+    font-family="'Segoe UI', 'Plus Jakarta Sans', 'Inter', Arial, sans-serif"
+    font-size="228"
+    font-weight="700"
+    letter-spacing="-6"
+  ><tspan fill="#FFFFFF">Tally</tspan><tspan fill="#50BCD9">MM</tspan></text>
+</svg>

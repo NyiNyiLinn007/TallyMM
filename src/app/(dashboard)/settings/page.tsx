@@ -40,8 +40,8 @@ export default async function SettingsPage() {
     update: {},
     create: {
       storeId,
-      businessName: session.user.store.name || 'ShwePOS',
-      businessNameMm: session.user.store.name || 'ရွှေPOS',
+      businessName: session.user.store.name || 'TallyMM',
+      businessNameMm: session.user.store.name || 'TallyMM',
       taxRate: 0,
       currencySymbol: 'K',
     },

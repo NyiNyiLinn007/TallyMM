@@ -1,22 +1,22 @@
 {
-  "name": "ShwePOS - Enterprise Retail POS",
-  "short_name": "ShwePOS",
-  "description": "Modern Enterprise Point of Sale System for Myanmar Retail & Businesses",
+  "name": "TallyMM - Enterprise Retail POS",
+  "short_name": "TallyMM",
+  "description": "Modern Enterprise Point of Sale & Profit Accounting System for Myanmar Retail & Businesses",
   "start_url": "/pos",
   "scope": "/",
   "display": "standalone",
   "background_color": "#F8FAFC",
-  "theme_color": "#D97706",
+  "theme_color": "#1F559E",
   "orientation": "any",
   "icons": [
     {
-      "src": "/logo.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/logo.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

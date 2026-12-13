@@ -7,6 +7,7 @@ import { useAppStore } from '@/lib/store';
 import { useI18n } from '@/lib/i18n';
 import { Sparkles, ChevronLeft, Moon, Sun } from '@/components/ui/Icons';
 import { ThemeAccentPicker } from '@/components/ui/ThemeAccentPicker';
+import { BrandLogoIcon } from '@/components/ui/BrandLogo';
 
 const BUSINESS_TYPES = [
   { value: 'RETAIL', en: 'Retail Shop', mm: 'လက်လီအရောင်းဆိုင်' },
@@ -172,9 +173,11 @@ export default function RegisterPage() {
         </div>
 
         <div className="login-logo" style={{ marginBottom: 'var(--space-lg)' }}>
-          <div className="login-logo-icon">S</div>
-          <h1 style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: 8 }}>
-            {t('Create Your ShwePOS Store', 'သင်၏ ShwePOS ဆိုင်အသစ် ဖွင့်ပါ')}
+          <div style={{ display: 'inline-flex', justifyContent: 'center' }}>
+            <BrandLogoIcon size={48} />
+          </div>
+          <h1 style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: 10 }}>
+            {t('Create Your TallyMM Store', 'သင်၏ TallyMM ဆိုင်အသစ် ဖွင့်ပါ')}
           </h1>
           <div style={{ marginTop: 8 }}>
             <span className="badge badge-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -192,8 +195,8 @@ export default function RegisterPage() {
           <div className="login-error animate-fade-in" role="alert">
             {trialOffer.maintenanceMode
               ? t(
-                  'ShwePOS is currently undergoing scheduled maintenance. New signups are temporarily paused.',
-                  'ShwePOS စနစ် ပြုပြင်ထိန်းသိမ်းမှု ပြုလုပ်နေသဖြင့် အကောင့်အသစ်ဖွင့်ခြင်း ခေတ္တရပ်နားထားပါသည်။'
+                  'TallyMM is currently undergoing scheduled maintenance. New signups are temporarily paused.',
+                  'TallyMM စနစ် ပြုပြင်ထိန်းသိမ်းမှု ပြုလုပ်နေသဖြင့် အကောင့်အသစ်ဖွင့်ခြင်း ခေတ္တရပ်နားထားပါသည်။'
                 )
               : t(
                   'Public registration is currently paused by the platform administrator.',

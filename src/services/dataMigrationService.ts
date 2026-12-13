@@ -218,8 +218,8 @@ export async function generateMigrationExport(
   const dateStamp = getMyanmarDateCompact();
   const filename =
     mode === 'export'
-      ? `shwepos-data-export-${dateStamp}.xlsx`
-      : 'shwepos-data-migration-template-v2.xlsx';
+      ? `tallymm-data-export-${dateStamp}.xlsx`
+      : 'tallymm-data-migration-template-v2.xlsx';
 
   if (mode === 'export') {
     const counts = Object.fromEntries(

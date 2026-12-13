@@ -355,7 +355,7 @@ export function AdminPlatformConfigTab({
                   className="input"
                   value={config.kbzPayName ?? ''}
                   onChange={(e) => updateField('kbzPayName', e.target.value || null)}
-                  placeholder="ShwePOS Official"
+                  placeholder="TallyMM Official"
                 />
               </div>
               <div className="input-group">
@@ -426,7 +426,7 @@ export function AdminPlatformConfigTab({
                   className="input"
                   value={config.wavePayName ?? ''}
                   onChange={(e) => updateField('wavePayName', e.target.value || null)}
-                  placeholder="ShwePOS Official"
+                  placeholder="TallyMM Official"
                 />
               </div>
               <div className="input-group">

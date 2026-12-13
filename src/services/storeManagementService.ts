@@ -126,8 +126,8 @@ export async function getStoreSettings(user: AuthUser) {
       update: {},
       create: {
         storeId: user.storeId,
-        businessName: user.store.name || 'ShwePOS',
-        businessNameMm: user.store.name || 'ရွှေPOS',
+        businessName: user.store.name || 'TallyMM',
+        businessNameMm: user.store.name || 'TallyMM',
         taxRate: 0,
         currencySymbol: 'K',
       },
@@ -183,8 +183,8 @@ export async function updateStoreSettings(parsed: UpdateSettingsInput, user: Aut
       },
       create: {
         storeId: user.storeId,
-        businessName: businessName || user.store.name || 'ShwePOS',
-        businessNameMm: businessNameMm || 'ရွှေPOS',
+        businessName: businessName || user.store.name || 'TallyMM',
+        businessNameMm: businessNameMm || 'TallyMM',
         address: address || null,
         phone: phone || null,
         email: email || null,

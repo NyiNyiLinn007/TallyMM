@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 // ============================================
-// ShwePOS Business Settings Store
+// TallyMM Business Settings Store
 // Holds business profile + tax/currency/loyalty settings
 // Scoped per activeStoreId so multi-store switches refresh immediately.
 // ============================================
@@ -37,8 +37,8 @@ interface SettingsState extends BusinessSettings {
 }
 
 const DEFAULT_SETTINGS: BusinessSettings = {
-  businessName: 'ShwePOS',
-  businessNameMm: 'ရွှေPOS',
+  businessName: 'TallyMM',
+  businessNameMm: 'TallyMM',
   address: null,
   phone: null,
   email: null,

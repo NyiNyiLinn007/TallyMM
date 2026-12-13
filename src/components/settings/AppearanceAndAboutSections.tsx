@@ -109,7 +109,7 @@ export function AboutSettingsSection({ totalUsers, activeUsers }: AboutSettingsS
           <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', marginBottom: 4 }}>
             {t('Application', 'အက်ပလီကေးရှင်း')}
           </div>
-          <div style={{ fontWeight: 600 }}>ShwePOS</div>
+          <div style={{ fontWeight: 600 }}>TallyMM</div>
         </div>
         <div>
           <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', marginBottom: 4 }}>

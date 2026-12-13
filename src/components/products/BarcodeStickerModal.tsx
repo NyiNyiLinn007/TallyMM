@@ -192,7 +192,7 @@ export function BarcodeStickerModal({ product, onClose }: BarcodeStickerModalPro
                     }}
                   >
                     <div style={{ fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      {businessName || 'ShwePOS'}
+                      {businessName || 'TallyMM'}
                     </div>
                     <div
                       style={{

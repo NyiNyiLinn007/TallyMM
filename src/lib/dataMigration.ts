@@ -907,7 +907,7 @@ async function importUsers(
       if (globalEmailClash) {
         migrationError(
           'email',
-          `email '${email}' already belongs to another ShwePOS account outside this store`,
+          `email '${email}' already belongs to another TallyMM account outside this store`,
           'Users',
           rowNumber
         );

@@ -78,7 +78,7 @@ export function SubscriptionInvoiceModal({
               className="btn btn-primary btn-sm"
               onClick={() =>
                 printElementById('subscription-invoice-print', {
-                  title: `ShwePOS Invoice ${invoice.invoiceNumber}`,
+                  title: `TallyMM Invoice ${invoice.invoiceNumber}`,
                   paperSize,
                 })
               }
@@ -108,7 +108,9 @@ export function SubscriptionInvoiceModal({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #0F172A', paddingBottom: 12, marginBottom: 14 }}>
             <div>
-              <div style={{ fontSize: 18, fontWeight: 800 }}>ShwePOS</div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: '#0B2449' }}>
+                Tally<span style={{ color: '#50BCD9' }}>MM</span>
+              </div>
               <div style={{ fontSize: 11, color: '#475569' }}>
                 {t('Subscription Billing Receipt', 'စာရင်းသွင်း ငွေပေးချေမှု ပြေစာ')}
               </div>
@@ -142,8 +144,8 @@ export function SubscriptionInvoiceModal({
                 <td style={{ padding: '10px 0' }}>
                   <div style={{ fontWeight: 700 }}>
                     {invoice.requestType === 'ADDON'
-                      ? `ShwePOS ${t('Add-On Slots', 'ထပ်တိုး Add-On')} (${invoice.billingCycle})`
-                      : `ShwePOS ${invoice.planCode} (${invoice.billingCycle})`}
+                      ? `TallyMM ${t('Add-On Slots', 'ထပ်တိုး Add-On')} (${invoice.billingCycle})`
+                      : `TallyMM ${invoice.planCode} (${invoice.billingCycle})`}
                   </div>
                   {((invoice.extraProductUnits ?? 0) > 0 ||
                     (invoice.extraUserQty ?? 0) > 0 ||
@@ -183,7 +185,7 @@ export function SubscriptionInvoiceModal({
           </div>
 
           <div style={{ marginTop: 18, paddingTop: 10, borderTop: '1px dashed #CBD5E1', fontSize: 11, color: '#64748B', textAlign: 'center' }}>
-            {t('Thank you for choosing ShwePOS — Official Subscription Receipt', 'ShwePOS ကို ရွေးချယ်အသုံးပြုသည့်အတွက် ကျေးဇူးတင်ပါသည်')}
+            {t('Thank you for choosing TallyMM — Official Subscription Receipt', 'TallyMM ကို ရွေးချယ်အသုံးပြုသည့်အတွက် ကျေးဇူးတင်ပါသည်')}
           </div>
         </div>
         </div>

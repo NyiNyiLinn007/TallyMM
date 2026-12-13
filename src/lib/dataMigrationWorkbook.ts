@@ -28,7 +28,7 @@ export type MigrationWorkbook = Array<{
 export const MEDIA_OMITTED_MARKER = '[MEDIA_OMITTED_OVER_32K]';
 const EXCEL_SAFE_MAX_CHARS = 32_000;
 
-// ShwePOS Enterprise Slate + Warm Amber Excel Palette
+// TallyMM Enterprise Cobalt + Slate Excel Palette
 const PALETTE = {
   bannerBg: '#0F172A', // Slate 900
   bannerText: '#FFFFFF',
@@ -413,7 +413,7 @@ function buildInstructionsSheet(data: MigrationRows): MigrationWorkbook[number] 
     // Row 1: Branded Banner
     [
       {
-        value: 'ShwePOS Enterprise Data Migration Workbook (v2.1)',
+        value: 'TallyMM Enterprise Data Migration Workbook (v2.1)',
         type: String,
         columnSpan: 6,
         fontWeight: 'bold',
@@ -433,7 +433,7 @@ function buildInstructionsSheet(data: MigrationRows): MigrationWorkbook[number] 
     [
       {
         value:
-          `Complete ${sheetEntries.length}-Sheet Retail POS Backup & Migration Template — ရွှေPOS ဒေတာကူးပြောင်းမှုနှင့် Backup Excel ဖိုင်`,
+          `Complete ${sheetEntries.length}-Sheet Retail POS Backup & Migration Template — TallyMM ဒေတာကူးပြောင်းမှုနှင့် Backup Excel ဖိုင်`,
         type: String,
         columnSpan: 6,
         fontStyle: 'italic',

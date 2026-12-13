@@ -41,8 +41,8 @@ export function TermsPageClient({
             </h2>
             <p style={{ color: 'var(--text-secondary)' }}>
               {t(
-                'Store owners are responsible for safeguarding their login credentials, staff role assignments, and the accuracy of pricing, tax, and inventory records entered into ShwePOS.',
-                'ဆိုင်ပိုင်ရှင်များသည် မိမိတို့၏ အကောင့်စကားဝှက်၊ ဝန်ထမ်းရာထူးခွင့်ပြုချက်များနှင့် ShwePOS အတွင်း ထည့်သွင်းထားသော ဈေးနှုန်း၊ အခွန်နှင့် ကုန်လက်ကျန်စာရင်းများ၏ မှန်ကန်မှုအတွက် တာဝန်ရှိပါသည်။'
+                'Store owners are responsible for safeguarding their login credentials, staff role assignments, and the accuracy of pricing, tax, and inventory records entered into TallyMM.',
+                'ဆိုင်ပိုင်ရှင်များသည် မိမိတို့၏ အကောင့်စကားဝှက်၊ ဝန်ထမ်းရာထူးခွင့်ပြုချက်များနှင့် TallyMM အတွင်း ထည့်သွင်းထားသော ဈေးနှုန်း၊ အခွန်နှင့် ကုန်လက်ကျန်စာရင်းများ၏ မှန်ကန်မှုအတွက် တာဝန်ရှိပါသည်။'
               )}
             </p>
           </section>
@@ -110,8 +110,8 @@ export function PrivacyPageClient({
             </h2>
             <p style={{ color: 'var(--text-secondary)' }}>
               {t(
-                'Every product, sale, customer, supplier, and financial record in ShwePOS is strictly scoped to your store ID. Other stores can never view or access your business data.',
-                'ShwePOS အတွင်းရှိ ကုန်ပစ္စည်း၊ အရောင်း၊ ဖောက်သည်နှင့် ငွေစာရင်းအားလုံးကို သင့်ဆိုင် ID ဖြင့် သီးခြားခွဲထုတ်သိမ်းဆည်းထားပြီး အခြားဆိုင်များမှ ကြည့်ရှုခွင့် လုံးဝမရှိပါ။'
+                'Every product, sale, customer, supplier, and financial record in TallyMM is strictly scoped to your store ID. Other stores can never view or access your business data.',
+                'TallyMM အတွင်းရှိ ကုန်ပစ္စည်း၊ အရောင်း၊ ဖောက်သည်နှင့် ငွေစာရင်းအားလုံးကို သင့်ဆိုင် ID ဖြင့် သီးခြားခွဲထုတ်သိမ်းဆည်းထားပြီး အခြားဆိုင်များမှ ကြည့်ရှုခွင့် လုံးဝမရှိပါ။'
               )}
             </p>
           </section>

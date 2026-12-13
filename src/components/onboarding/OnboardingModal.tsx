@@ -184,7 +184,7 @@ export function OnboardingModal({ activeStore }: OnboardingModalProps) {
             <div>
               <h2 className="heading-3" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Store size={20} style={{ color: 'var(--primary)' }} />
-                {t('Welcome to ShwePOS!', 'ShwePOS မှ ကြိုဆိုပါသည်!')}
+                {t('Welcome to TallyMM!', 'TallyMM မှ ကြိုဆိုပါသည်!')}
               </h2>
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', marginTop: 4 }}>
                 {t(

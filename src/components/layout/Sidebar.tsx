@@ -21,6 +21,7 @@ import {
 import type { ActiveStoreContext, StoreSummary } from '@/lib/tenantContext';
 import { StoreSwitcher } from '@/components/layout/StoreSwitcher';
 import { ThemeAccentPicker } from '@/components/ui/ThemeAccentPicker';
+import { BrandLogoIcon, BrandWordmark } from '@/components/ui/BrandLogo';
 import {
   NavIcon,
   Menu,
@@ -180,6 +181,9 @@ export default function Sidebar({
   };
 
   const displayBrand = businessName || activeStore.name;
+  const isDefaultPlatformBrand =
+    displayBrand.trim().toLowerCase() === 'tallymm' ||
+    displayBrand.trim().toLowerCase() === 'shwepos';
 
   return (
     <>
@@ -206,9 +210,22 @@ export default function Sidebar({
       >
         {/* Logo */}
         <div className="sidebar-logo">
-          <div className="sidebar-logo-icon">{getFirstGrapheme(displayBrand)}</div>
-          {!effectiveCollapsed && (
-            <span className="sidebar-logo-text">{displayBrand}</span>
+          {isDefaultPlatformBrand ? (
+            <>
+              <BrandLogoIcon size={32} />
+              {!effectiveCollapsed && (
+                <span className="sidebar-logo-text">
+                  <BrandWordmark showIcon={false} fontSize="1.05rem" />
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="sidebar-logo-icon">{getFirstGrapheme(displayBrand)}</div>
+              {!effectiveCollapsed && (
+                <span className="sidebar-logo-text">{displayBrand}</span>
+              )}
+            </>
           )}
           <button
             className="btn btn-ghost btn-icon"

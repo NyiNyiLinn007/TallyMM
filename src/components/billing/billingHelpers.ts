@@ -169,8 +169,8 @@ export function getSlipSubmitErrorMessage(
   }
   if (code === 'STORE_SUSPENDED') {
     return t(
-      'Your store is currently suspended. Please contact ShwePOS support.',
-      'သင့်ဆိုင်အား ယာယီရပ်ဆိုင်းထားပါသည်။ ShwePOS ဝန်ဆောင်မှုဌာနသို့ ဆက်သွယ်ပါ။'
+      'Your store is currently suspended. Please contact TallyMM support.',
+      'သင့်ဆိုင်အား ယာယီရပ်ဆိုင်းထားပါသည်။ TallyMM ဝန်ဆောင်မှုဌာနသို့ ဆက်သွယ်ပါ။'
     );
   }
   return error || t('Failed to submit payment slip', 'ငွေလွှဲဘောင်ချာ တင်သွင်းမရပါ');

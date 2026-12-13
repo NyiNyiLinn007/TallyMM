@@ -1,14 +1,14 @@
-# ShwePOS — Project Architecture, Development Rules & Knowledge Base (`AGENTS.md`)
+# TallyMM (formerly ShwePOS) — Project Architecture, Development Rules & Knowledge Base (`AGENTS.md`)
 
 > **MANDATORY RULE FOR ALL DEVELOPERS & AI AGENTS (မဖြစ်မနေ လိုက်နာရမည့် အဓိက စည်းမျဉ်း):**
-> 1. **Read First:** Before modifying any code, database schema, API route, or UI component in ShwePOS, you **MUST** read and follow all rules in this file (`AGENTS.md`).
+> 1. **Read First:** Before modifying any code, database schema, API route, or UI component in TallyMM, you **MUST** read and follow all rules in this file (`AGENTS.md`).
 > 2. **Always Update After Changes (ပြင်ဆင်မှုတိုင်းတွင် ဤဖိုင်ကို Update လုပ်ရန်):** Whenever you add a new feature, change business logic, modify Prisma schema/API routes, or update UI/UX conventions, you **MUST update this `AGENTS.md` file** (including the Architecture Map and Section 8 Living Changelog) in the same task/commit.
 
 ---
 
 ## 1. Project Overview & Tech Stack
 
-**ShwePOS (ရွှေPOS)** is a production-ready, bilingual (English / Myanmar) Enterprise Retail Point of Sale (POS) system built for Myanmar retail stores, mini-marts, grocery shops, and pharmacies.
+**TallyMM** is a production-ready, bilingual (English / Myanmar) Enterprise Retail Point of Sale (POS) & Profit Accounting system built for Myanmar retail stores, mini-marts, grocery shops, and pharmacies.
 
 - **Framework:** Next.js `16.5.0` (App Router, Turbopack, Server & Client Components)
 - **Language & Types:** TypeScript `6.x`, Zod `4.x` runtime validation
@@ -17,7 +17,7 @@
 - **State Management:** Zustand `5.x` (`cartStore.ts`, `offlineQueueStore.ts`, `settingsStore.ts`, `store.ts`)
 - **UI & Icons:** Enterprise CSS Design System (`src/app/globals.css`), `lucide-react` vector icons (`src/components/ui/Icons.tsx`), Recharts `3.x`
 - **Excel Import/Export:** `read-excel-file` & `write-excel-file` (`src/lib/dataMigration.ts`)
-- **Production URL:** `https://shwepos.vercel.app/`
+- **Production URL:** `https://tallymm.vercel.app/`
 
 ---
 
@@ -80,8 +80,8 @@
   - **NEVER** use OS cartoon emojis (`📊`, `🛒`, `🌾`, `💵`, `✏️`, `🗑️`, etc.) in any UI component or constant.
   - **ALWAYS** import icons from `src/components/ui/Icons.tsx` (`strokeWidth={1.75}`), using `<NavIcon />`, `<PaymentMethodIcon />`, `<StockMovementIcon />`, and `<ProductMonogram />` (2-letter SKU/Product monogram fallback when a product has no uploaded photo).
 - **Color Palette & Surface System (`src/app/globals.css`):**
-  - **Clean Slate Light Mode (`[data-theme='light']` — Default):** `#F8FAFC` app canvas, `#FFFFFF` cards, `#F1F5F9` controls, `#E2E8F0` `1px solid` borders, `#0F172A` text, `#D97706` (`Amber 600`) primary brand accent.
-  - **Matte Zinc Dark Mode (`:root` / `[data-theme='dark']`):** `#09090B` canvas, `#121215` cards, `#18181B` controls, `#27272A` borders, `#FAFAFA` text, `#F59E0B` (`Amber 500`) primary brand accent.
+  - **Clean Slate Light Mode (`[data-theme='light']` — Default):** `#F8FAFC` app canvas, `#FFFFFF` cards, `#F1F5F9` controls, `#E2E8F0` `1px solid` borders, `#0B2449` Dark Navy ink text, `#1F559E` Cobalt Blue primary brand accent (`#50BCD9` Cyan brand highlight).
+  - **Matte Zinc Dark Mode (`:root` / `[data-theme='dark']`):** `#09090B` canvas, `#121215` cards, `#18181B` controls, `#27272A` borders, `#FAFAFA` text, `#50BCD9` Cyan primary brand accent with `#0B2449` Dark Navy `--on-primary` contrast ink (plus 5 additional curated per-device presets: `emerald`, `amber`, `indigo`, `rose`, `slate`).
   - Do **NOT** reintroduce neon glow blobs, heavy glassmorphism blur, gradient text, or fake hardcoded dashboard percentage badges (`+12.5%`).
 - **Tabular Typography:**
   - All currency figures, quantities, KPI values, cart totals, and table number columns must preserve `font-variant-numeric: tabular-nums`.
@@ -383,3 +383,7 @@ npx next build
   - **Store Owner Software Feedback & Admin Reply Inbox (`prisma/schema.prisma`, `prisma/migrations/20261206160000_add_store_feedback`, `src/services/feedbackService.ts`, `src/app/api/feedback/route.ts`, `src/app/api/admin/feedback/**`, `src/app/(dashboard)/feedback/page.tsx`, `src/components/feedback/*`, `src/components/admin/AdminFeedbackTab.tsx`):** Added `StoreFeedback` table with owner-only `/feedback` submission form (category, optional 1–5 star rating, subject, details, callback phone, compressed screenshot upload, DB rate limit 10/hr/store) and real-time history showing Super Admin status & reply; added Super Admin `/admin` **Feedback** tab with live `newFeedbacks` KPI card & badge, status/category filters, screenshot lightbox, and reply modal (audited in `AuditLog` & `PlatformAuditLog`). Added Zod unit tests in `src/__tests__/domain.test.ts`.
   - **Full-Project Live E2E QA Polish (`TaxAndLoyaltySection.tsx`, `SalesClient.tsx`, `SalesFilterSection.tsx`, `saleService.ts`, `Receipt.tsx`, `ShiftReportModal.tsx`, `BarcodeStickerModal.tsx`, `StatCards.tsx`, `ReportsClient.tsx`, `UserModals.tsx`, `StoreSwitcher.tsx`, `src/app/**/page.tsx`):** Fixed HTML5 `stepMismatch` on `loyaltyEarnRate` (`step="1"`), added client+server Invoice/Customer/Phone/Reference search to `/sales` (`GET /api/sales?search=`), deduplicated `businessNameMm` when identical to `businessName` on thermal receipts & Shift Z-Reports, fixed singular `"Customer:"` receipt label and Dashboard Low Stock singular/plural subtitle, added `Escape`-key dismissal to `BarcodeStickerModal`, scoped `/reports` P&L Export/Print header buttons to the P&L tab, added inline `/billing` add-on upsell alerts on `PLAN_LIMIT_REACHED` in `UserFormModal` & `StoreSwitcher`, and removed redundant `- ShwePOS` suffixes from page metadata titles (eliminating `X - ShwePOS | ShwePOS`).
   - **Super Admin Console E2E QA Hotfixes (`AdminPlatformConfigTab.tsx`, `AdminStoresTab.tsx`, `platformAdminService.ts`, `AdminAuditLogsTab.tsx`):** Fixed HTML5 `stepMismatch` on `extraProductPackSize` (`min={1} step={1}`) that silently blocked saving Platform Settings; fixed `updateAdminStore` Unsuspend branch so `{ isActive: true }` properly restores `SUSPENDED` stores to `ACTIVE`/`TRIALING`/`PAST_DUE` based on period dates instead of trapping in `SUSPENDED`; pre-filled Manage Store `Plan Tier` dropdown with stored `store.planCode` instead of `effectivePlanCode` (preventing accidental downgrade of suspended `PRO` stores to `FREE`); added `FEEDBACK_UPDATED` to `AdminAuditLogsTab` action filter dropdown.
+- **2026-12-13 — Full Brand Rebrand to TallyMM (Cobalt Blue `#1F559E` / Cyan `#50BCD9` / Dark Navy `#0B2449`):**
+  - **Logo Asset Pack & Component (`brand-assets/tallymm/*`, `public/{logo.svg,logo.png,icon-192.png,icon-512.png,favicon.png,logo-wordmark-light.svg,logo-wordmark-dark.svg}`, `src/components/ui/BrandLogo.tsx`, `public/manifest.json`, `src/proxy.ts`):** Created crisp geometric vector SVG + transparent PNG TallyMM logo suite (rounded Cobalt Blue icon with Cyan/White tally-mark `"T"` + Dark Navy/Cyan `"TallyMM"` wordmark + thermal mono icon + 1080×1080 social avatars), installed PWA/favicon assets in `public/`, excluded all new static files in `src/proxy.ts`, and integrated `<BrandLogoIcon />` / `<BrandWordmark />` across Navbar, Footer, Landing Hero, Sidebar, Login, and Register.
+  - **Default Brand Theme & Migration (`src/app/globals.css`, `src/lib/store.ts`, `src/components/ThemeProvider.tsx`, `src/app/layout.tsx`):** Set **Tally Blue (`cobalt`)** as the default accent (`#1F559E` Cobalt Blue & `#0B2449` Dark Navy ink in Light Mode; `#50BCD9` Cyan primary with `#0B2449` ink in Dark Mode; PWA `theme-color` `#1F559E` / `#0B2449`), bumped Zustand persist `version: 2` migrating prior default `'amber'`/`'blue'` -> `'cobalt'` while preserving custom user accent selections and existing cookie/localStorage keys (`shwepos_active_store`, `shwepos-app-store`, offline queues, carts).
+  - **Full Surface Rebrand (`layout.tsx`, `mailer.ts`, `LegalPagesClient.tsx`, `SubscriptionInvoiceModal.tsx`, `FeedbackClient.tsx`, `UpgradePlansModal.tsx`, `SubscriptionBanner.tsx`, `OnboardingModal.tsx`, `dataMigrationWorkbook.ts`, CSV/XLSX export filenames, services & tests):** Rebranded all user-facing UI strings, SEO/OpenGraph metadata, OTP HTML emails, subscription invoices, thermal/print fallback titles, and CSV/Excel download filenames (`tallymm-*.csv` / `tallymm-*.xlsx`) to **TallyMM**.

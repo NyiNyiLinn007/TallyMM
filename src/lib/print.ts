@@ -157,7 +157,7 @@ export function buildPrintDocumentHtml(
   options?: { title?: string; paperSize?: PrintPaperSize }
 ): string {
   const paperSize: PrintPaperSize = options?.paperSize || '80mm';
-  const title = options?.title || 'ShwePOS Print';
+  const title = options?.title || 'TallyMM Print';
   const spec = resolvePaperSpec(paperSize);
 
   return `<!DOCTYPE html>
@@ -312,7 +312,7 @@ export function printElementById(
   }
 
   const paperSize = options?.paperSize || '80mm';
-  const title = options?.title || document.title || 'ShwePOS Print';
+  const title = options?.title || document.title || 'TallyMM Print';
 
   // Remove any previous print iframe
   const existingIframe = document.getElementById('shwepos-print-frame');

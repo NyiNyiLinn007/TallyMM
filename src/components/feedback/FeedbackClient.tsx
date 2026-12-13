@@ -99,8 +99,8 @@ export function FeedbackClient({
       setScreenshot('');
       addToast(
         t(
-          'Thank you! Your feedback has been sent directly to the ShwePOS Admin team.',
-          'ကျေးဇူးတင်ပါသည်! သင်၏ အကြံပြုစာကို ShwePOS Admin အဖွဲ့ထံ ပေးပို့ပြီးပါပြီ။'
+          'Thank you! Your feedback has been sent directly to the TallyMM Admin team.',
+          'ကျေးဇူးတင်ပါသည်! သင်၏ အကြံပြုစာကို TallyMM Admin အဖွဲ့ထံ ပေးပို့ပြီးပါပြီ။'
         ),
         'success'
       );
@@ -121,7 +121,7 @@ export function FeedbackClient({
           </h1>
           <p className="page-subtitle mm-text">
             {t(
-              `Share ideas, request new features, or report issues directly to the ShwePOS team for ${storeName}.`,
+              `Share ideas, request new features, or report issues directly to the TallyMM team for ${storeName}.`,
               `${storeName} အတွက် လိုအပ်သော လုပ်ဆောင်ချက်အသစ်များ တောင်းဆိုခြင်း၊ အကြံပြုခြင်းနှင့် အမှားအယွင်း သတင်းပို့ခြင်းများကို Admin ထံ တိုက်ရိုက်ပေးပို့နိုင်ပါသည်။`
             )}
           </p>
@@ -304,7 +304,7 @@ export function FeedbackClient({
               </div>
               <p className="empty-state-text">
                 {t(
-                  'Use the form on the left to send suggestions or feature requests to the ShwePOS Admin team.',
+                  'Use the form on the left to send suggestions or feature requests to the TallyMM Admin team.',
                   'ဘယ်ဘက်ရှိ ဖောင်မှတစ်ဆင့် ဆော့ဖ်ဝဲ အကြံပြုစာများ ပေးပို့နိုင်ပါသည်။'
                 )}
               </p>
@@ -375,7 +375,7 @@ export function FeedbackClient({
                     >
                       <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
                         <CheckCircle2 size={12} />
-                        {t('ShwePOS Admin Reply', 'ShwePOS Admin ပြန်ကြားချက်')}
+                        {t('TallyMM Admin Reply', 'TallyMM Admin ပြန်ကြားချက်')}
                         {item.repliedAt && (
                           <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: 'auto' }}>
                             {formatDateTime(item.repliedAt)}

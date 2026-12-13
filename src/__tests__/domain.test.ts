@@ -1634,17 +1634,22 @@ describe('Audit v2 Critical & High Regressions', () => {
       true
     );
 
-    // Curated theme accent presets validation, PWA meta theme-color & Zustand store update
+    // Curated theme accent presets validation, PWA meta theme-color & Zustand store update (TallyMM Cobalt default)
     assert.equal(THEME_ACCENTS.length, 6);
+    assert.equal(THEME_ACCENTS[0].id, 'cobalt');
+    assert.equal(isValidThemeAccent('cobalt'), true);
     assert.equal(isValidThemeAccent('emerald'), true);
     assert.equal(isValidThemeAccent('neon-pink'), false);
+    assert.equal(getThemeMetaColor('cobalt', 'light'), '#1F559E');
+    assert.equal(getThemeMetaColor('cobalt', 'dark'), '#0B2449');
+    assert.equal(getThemePrimaryHex('cobalt', 'light'), '#1F559E');
+    assert.equal(getThemePrimaryHex('cobalt', 'dark'), '#50BCD9');
     assert.equal(getThemeMetaColor('emerald', 'light'), '#059669');
     assert.equal(getThemeMetaColor('emerald', 'dark'), '#065F46');
-    assert.equal(getThemePrimaryHex('blue', 'dark'), '#3B82F6');
-    useAppStore.getState().setAccent('blue');
-    assert.equal(useAppStore.getState().accent, 'blue');
     useAppStore.getState().setAccent('amber');
     assert.equal(useAppStore.getState().accent, 'amber');
+    useAppStore.getState().setAccent('cobalt');
+    assert.equal(useAppStore.getState().accent, 'cobalt');
 
     // Store owner feedback & admin reply Zod validation
     assert.equal(

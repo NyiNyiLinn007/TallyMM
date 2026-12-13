@@ -108,7 +108,7 @@ export function BusinessProfileSection({
             className="input"
             value={businessName}
             onChange={(e) => onBusinessNameChange(e.target.value)}
-            placeholder="ShwePOS"
+            placeholder="TallyMM"
           />
         </div>
         <div className="input-group">
@@ -120,7 +120,7 @@ export function BusinessProfileSection({
             className="input mm-text"
             value={businessNameMm}
             onChange={(e) => onBusinessNameMmChange(e.target.value)}
-            placeholder="ရွှေPOS"
+            placeholder="TallyMM"
           />
         </div>
         <div className="input-group" style={{ gridColumn: '1 / -1' }}>

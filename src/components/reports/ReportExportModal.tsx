@@ -60,8 +60,8 @@ export function downloadReportCsv(
   lines.push(
     escapeCsvCell(
       canViewCostAndProfit
-        ? `ShwePOS Profit & Loss Report (${startDate} to ${endDate})`
-        : `ShwePOS Sales Summary Report (${startDate} to ${endDate})`
+        ? `TallyMM Profit & Loss Report (${startDate} to ${endDate})`
+        : `TallyMM Sales Summary Report (${startDate} to ${endDate})`
     )
   );
   lines.push('');
@@ -141,7 +141,7 @@ export function downloadReportCsv(
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `shwepos-report-${startDate}-to-${endDate}.csv`;
+  link.download = `tallymm-report-${startDate}-to-${endDate}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

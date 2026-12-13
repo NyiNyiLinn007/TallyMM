@@ -2,12 +2,12 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 // ============================================
-// ShwePOS Global State Management (Zustand)
+// TallyMM Global State Management (Zustand)
 // ============================================
 
 export type Language = 'en' | 'mm';
 export type Theme = 'dark' | 'light';
-export type ThemeAccent = 'amber' | 'emerald' | 'blue' | 'indigo' | 'rose' | 'slate';
+export type ThemeAccent = 'cobalt' | 'amber' | 'emerald' | 'indigo' | 'rose' | 'slate';
 
 export interface ThemeAccentPreset {
   id: ThemeAccent;
@@ -22,14 +22,14 @@ export interface ThemeAccentPreset {
 
 export const THEME_ACCENTS: readonly ThemeAccentPreset[] = [
   {
-    id: 'amber',
-    labelEn: 'Shwe Gold',
-    labelMm: 'ရွှေရောင်',
-    swatch: '#D97706',
-    primaryLight: '#D97706',
-    primaryDark: '#F59E0B',
-    pwaBarLight: '#D97706',
-    pwaBarDark: '#92400E',
+    id: 'cobalt',
+    labelEn: 'Tally Blue',
+    labelMm: 'Tally အပြာ',
+    swatch: '#1F559E',
+    primaryLight: '#1F559E',
+    primaryDark: '#50BCD9',
+    pwaBarLight: '#1F559E',
+    pwaBarDark: '#0B2449',
   },
   {
     id: 'emerald',
@@ -42,14 +42,14 @@ export const THEME_ACCENTS: readonly ThemeAccentPreset[] = [
     pwaBarDark: '#065F46',
   },
   {
-    id: 'blue',
-    labelEn: 'Ocean Blue',
-    labelMm: 'အပြာရောင်',
-    swatch: '#2563EB',
-    primaryLight: '#2563EB',
-    primaryDark: '#3B82F6',
-    pwaBarLight: '#2563EB',
-    pwaBarDark: '#1E40AF',
+    id: 'amber',
+    labelEn: 'Amber Gold',
+    labelMm: 'ရွှေရောင်',
+    swatch: '#D97706',
+    primaryLight: '#D97706',
+    primaryDark: '#F59E0B',
+    pwaBarLight: '#D97706',
+    pwaBarDark: '#92400E',
   },
   {
     id: 'indigo',
@@ -124,7 +124,7 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       language: 'en',
       theme: 'light',
-      accent: 'amber',
+      accent: 'cobalt',
       sidebarCollapsed: false,
       lowStockRefreshKey: 0,
       setLanguage: (language) => set({ language }),
@@ -133,7 +133,7 @@ export const useAppStore = create<AppState>()(
       setTheme: (theme) => set({ theme }),
       toggleTheme: () =>
         set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
-      setAccent: (accent) => set({ accent: isValidThemeAccent(accent) ? accent : 'amber' }),
+      setAccent: (accent) => set({ accent: isValidThemeAccent(accent) ? accent : 'cobalt' }),
       setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
       toggleSidebar: () =>
         set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
@@ -142,6 +142,17 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'shwepos-app-store',
+      version: 2,
+      migrate: (persistedState: unknown, version: number) => {
+        const state = (persistedState ?? {}) as Record<string, unknown>;
+        if (version < 2) {
+          const prevAccent = state.accent;
+          if (!isValidThemeAccent(prevAccent) || prevAccent === 'amber') {
+            state.accent = 'cobalt';
+          }
+        }
+        return state as unknown as AppState;
+      },
       partialize: (state) => ({
         language: state.language,
         theme: state.theme,

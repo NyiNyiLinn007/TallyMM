@@ -15,7 +15,7 @@ export default function AppError({
   const { t } = useI18n();
 
   useEffect(() => {
-    console.error('[ShwePOS Error Boundary]', error);
+    console.error('[TallyMM Error Boundary]', error);
   }, [error]);
 
   return (

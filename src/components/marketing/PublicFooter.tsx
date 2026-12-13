@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n';
+import { BrandWordmark } from '@/components/ui/BrandLogo';
 
 interface PublicFooterProps {
   support?: {
@@ -39,11 +40,8 @@ export function PublicFooter({
         }}
       >
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-            <div className="sidebar-logo-icon" style={{ width: 28, height: 28, fontSize: 14 }}>
-              S
-            </div>
-            <strong style={{ fontSize: '1rem' }}>ShwePOS</strong>
+          <div style={{ marginBottom: 10 }}>
+            <BrandWordmark iconSize={28} fontSize="1.05rem" />
           </div>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', lineHeight: 1.7 }}>
             {t(
@@ -109,7 +107,7 @@ export function PublicFooter({
           gap: 8,
         }}
       >
-        <span>© {new Date().getFullYear()} ShwePOS. {t('All rights reserved.', 'မူပိုင်ခွင့်အားလုံး ထိန်းသိမ်းထားသည်။')}</span>
+        <span>© {new Date().getFullYear()} TallyMM. {t('All rights reserved.', 'မူပိုင်ခွင့်အားလုံး ထိန်းသိမ်းထားသည်။')}</span>
         <span>{t('Myanmar Timezone (UTC+6:30) • MMK Native', 'မြန်မာစံတော်ချိန် (UTC+6:30) • ကျပ်ငွေစနစ်')}</span>
       </div>
     </footer>

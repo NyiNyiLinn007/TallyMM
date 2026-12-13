@@ -321,7 +321,7 @@ export async function submitSubscriptionPaymentRequest(
 
       if (!currentStore.isActive || currentStore.subscriptionStatus === 'SUSPENDED') {
         throw new ApiError(
-          'Your store is currently suspended. Please contact ShwePOS support.',
+          'Your store is currently suspended. Please contact TallyMM support.',
           403,
           'STORE_SUSPENDED'
         );
@@ -530,7 +530,7 @@ export async function redeemVoucherForStore(codeInput: string, user: AuthUser) {
 
     if (!store.isActive || store.subscriptionStatus === 'SUSPENDED') {
       throw new ApiError(
-        'Your store is currently suspended and cannot redeem vouchers. Please contact ShwePOS support.',
+        'Your store is currently suspended and cannot redeem vouchers. Please contact TallyMM support.',
         403,
         'STORE_SUSPENDED'
       );

@@ -62,39 +62,39 @@ export function buildOtpEmailTemplate(params: {
   expiryMinutes: number;
 }): { subject: string; html: string; text: string } {
   const { purpose, code, recipientName, expiryMinutes } = params;
-  const safeName = recipientName?.trim() ? escapeHtml(recipientName.trim()) : 'ShwePOS User';
+  const safeName = recipientName?.trim() ? escapeHtml(recipientName.trim()) : 'TallyMM User';
   const isVerify = purpose === 'EMAIL_VERIFY';
 
   const subject = isVerify
-    ? `[ShwePOS] Your verification code: ${code}`
-    : `[ShwePOS] Your password reset code: ${code}`;
+    ? `[TallyMM] Your verification code: ${code}`
+    : `[TallyMM] Your password reset code: ${code}`;
 
-  const titleEn = isVerify ? 'Verify your email address' : 'Reset your ShwePOS password';
-  const titleMm = isVerify ? 'သင်၏ အီးမေးလ်ကို အတည်ပြုပါ' : 'သင်၏ ShwePOS စကားဝှက် ပြန်လည်သတ်မှတ်ပါ';
+  const titleEn = isVerify ? 'Verify your email address' : 'Reset your TallyMM password';
+  const titleMm = isVerify ? 'သင်၏ အီးမေးလ်ကို အတည်ပြုပါ' : 'သင်၏ TallyMM စကားဝှက် ပြန်လည်သတ်မှတ်ပါ';
   const bodyEn = isVerify
-    ? `Welcome to ShwePOS! Enter the 6-digit verification code below to activate your store and start your free Pro trial.`
-    : `We received a request to reset your ShwePOS account password. Enter the 6-digit code below to choose a new password.`;
+    ? `Welcome to TallyMM! Enter the 6-digit verification code below to activate your store and start your free Pro trial.`
+    : `We received a request to reset your TallyMM account password. Enter the 6-digit code below to choose a new password.`;
   const bodyMm = isVerify
-    ? `ShwePOS မှ ကြိုဆိုပါသည်။ သင်၏ဆိုင်အကောင့်ကို အတည်ပြုပြီး အခမဲ့ Pro အစမ်းသုံးကာလ စတင်ရန် အောက်ပါ ဂဏန်း ၆ လုံးကုဒ်ကို ထည့်သွင်းပါ။`
-    : `သင်၏ ShwePOS စကားဝှက်ပြောင်းလဲရန် တောင်းဆိုမှု ရရှိထားပါသည်။ စကားဝှက်အသစ် သတ်မှတ်ရန် အောက်ပါ ဂဏန်း ၆ လုံးကုဒ်ကို ထည့်သွင်းပါ။`;
+    ? `TallyMM မှ ကြိုဆိုပါသည်။ သင်၏ဆိုင်အကောင့်ကို အတည်ပြုပြီး အခမဲ့ Pro အစမ်းသုံးကာလ စတင်ရန် အောက်ပါ ဂဏန်း ၆ လုံးကုဒ်ကို ထည့်သွင်းပါ။`
+    : `သင်၏ TallyMM စကားဝှက်ပြောင်းလဲရန် တောင်းဆိုမှု ရရှိထားပါသည်။ စကားဝှက်အသစ် သတ်မှတ်ရန် အောက်ပါ ဂဏန်း ၆ လုံးကုဒ်ကို ထည့်သွင်းပါ။`;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8" /></head>
-<body style="margin:0;padding:24px;background:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0F172A;">
+<body style="margin:0;padding:24px;background:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0B2449;">
   <div style="max-width:520px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
-    <div style="padding:20px 24px;background:#0F172A;color:#FFFFFF;display:flex;align-items:center;">
-      <span style="display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:6px;background:#D97706;color:#FFFFFF;font-weight:700;margin-right:10px;">S</span>
-      <span style="font-size:18px;font-weight:700;letter-spacing:-0.01em;">ShwePOS</span>
+    <div style="padding:20px 24px;background:#0B2449;color:#FFFFFF;display:flex;align-items:center;">
+      <span style="display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:6px;background:#1F559E;color:#50BCD9;font-weight:800;margin-right:10px;">T</span>
+      <span style="font-size:18px;font-weight:800;letter-spacing:-0.01em;">Tally<span style="color:#50BCD9;">MM</span></span>
     </div>
     <div style="padding:28px 24px;">
       <p style="margin:0 0 8px;font-size:14px;color:#64748B;">Hello ${safeName},</p>
-      <h1 style="margin:0 0 4px;font-size:20px;font-weight:700;color:#0F172A;">${titleEn}</h1>
+      <h1 style="margin:0 0 4px;font-size:20px;font-weight:700;color:#0B2449;">${titleEn}</h1>
       <p style="margin:0 0 16px;font-size:14px;font-weight:600;color:#475569;">${titleMm}</p>
       <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:#334155;">${bodyEn}</p>
       <p style="margin:0 0 22px;font-size:13px;line-height:1.7;color:#475569;">${bodyMm}</p>
       <div style="text-align:center;padding:18px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:20px;">
-        <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:0.28em;color:#D97706;">${escapeHtml(code)}</div>
+        <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:0.28em;color:#1F559E;">${escapeHtml(code)}</div>
         <div style="margin-top:8px;font-size:12px;color:#64748B;">Expires in ${expiryMinutes} minutes • ${expiryMinutes} မိနစ်အတွင်း သက်တမ်းကုန်မည်</div>
       </div>
       <p style="margin:0;font-size:12px;line-height:1.6;color:#64748B;">
@@ -107,7 +107,7 @@ export function buildOtpEmailTemplate(params: {
 </html>`;
 
   const text = [
-    `ShwePOS — ${titleEn} (${titleMm})`,
+    `TallyMM — ${titleEn} (${titleMm})`,
     '',
     bodyEn,
     bodyMm,
@@ -154,11 +154,11 @@ export async function sendEmail(payload: SendEmailPayload): Promise<SendEmailRes
   const provider = resolveEmailProvider();
   const from =
     process.env.EMAIL_FROM?.trim() ||
-    (process.env.SMTP_USER ? `ShwePOS <${process.env.SMTP_USER.trim()}>` : 'ShwePOS <noreply@shwepos.local>');
+    (process.env.SMTP_USER ? `TallyMM <${process.env.SMTP_USER.trim()}>` : 'TallyMM <noreply@tallymm.local>');
 
   if (provider === 'dev') {
     console.info(
-      `\n[ShwePOS Mailer:DEV]\nTo: ${payload.to}\nSubject: ${payload.subject}\n${payload.text}\n`
+      `\n[TallyMM Mailer:DEV]\nTo: ${payload.to}\nSubject: ${payload.subject}\n${payload.text}\n`
     );
     return { provider: 'dev', delivered: true, messageId: `dev-${Date.now()}` };
   }

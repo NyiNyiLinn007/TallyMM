@@ -1,19 +1,24 @@
 /* ============================================
-   ShwePOS Design System - Global Styles
-   Enterprise Retail POS System (Clean Slate & Matte Zinc)
+   TallyMM Design System - Global Styles
+   Enterprise Retail POS System (Cobalt Blue / Cyan / Dark Navy)
    ============================================ */
 
 /* ---- CSS Custom Properties (Design Tokens) ---- */
 :root {
   color-scheme: dark;
-  /* Primary - Refined Enterprise Amber/Gold */
-  --primary: #F59E0B;
+  /* Brand Palette Constants */
+  --brand-cobalt: #1F559E;
+  --brand-cyan: #50BCD9;
+  --brand-navy: #0B2449;
+
+  /* Primary - TallyMM Brand Cyan on Dark Mode (AAA contrast with Dark Navy ink) */
+  --primary: #50BCD9;
   --accent-primary: var(--primary);
-  --primary-hover: #FBBF24;
-  --primary-dark: #D97706;
-  --primary-light: rgba(245, 158, 11, 0.12);
-  --primary-glow: rgba(245, 158, 11, 0.2);
-  --on-primary: #09090B;
+  --primary-hover: #70CAE2;
+  --primary-dark: #1F559E;
+  --primary-light: rgba(80, 188, 217, 0.14);
+  --primary-glow: rgba(80, 188, 217, 0.22);
+  --on-primary: #0B2449;
 
   /* Surfaces - Matte Zinc Dark Theme */
   --bg-root: #09090B;
@@ -115,16 +120,16 @@
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
 }
 
-/* ---- Light Theme Override (Clean Enterprise Slate) ---- */
+/* ---- Light Theme Override (Clean Enterprise Slate + TallyMM Cobalt/Navy) ---- */
 [data-theme="light"] {
   color-scheme: light;
-  /* Primary - Deep Authoritative Amber */
-  --primary: #D97706;
+  /* Primary - TallyMM Cobalt Blue (AAA contrast with white ink) */
+  --primary: #1F559E;
   --accent-primary: var(--primary);
-  --primary-hover: #B45309;
-  --primary-dark: #92400E;
-  --primary-light: rgba(217, 119, 6, 0.1);
-  --primary-glow: rgba(217, 119, 6, 0.2);
+  --primary-hover: #16407A;
+  --primary-dark: #0B2449;
+  --primary-light: rgba(31, 85, 158, 0.10);
+  --primary-glow: rgba(31, 85, 158, 0.20);
   --on-primary: #FFFFFF;
 
   /* Surfaces - Clean Slate Light Theme */
@@ -139,11 +144,11 @@
   /* Surface Card Tokens */
   --glass-bg: #FFFFFF;
   --glass-border: #E2E8F0;
-  --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --glass-shadow: 0 1px 2px rgba(11, 36, 73, 0.05);
 
-  /* Text Colors */
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
+  /* Text Colors - TallyMM Dark Navy Ink */
+  --text-primary: #0B2449;
+  --text-secondary: #3B4F6B;
   --text-muted: #64748B;
   --text-inverse: #FFFFFF;
 
@@ -154,8 +159,8 @@
   --warning-light: rgba(217, 119, 6, 0.1);
   --danger: #DC2626;
   --danger-light: rgba(220, 38, 38, 0.09);
-  --info: #2563EB;
-  --info-light: rgba(37, 99, 235, 0.09);
+  --info: #1F559E;
+  --info-light: rgba(31, 85, 158, 0.09);
 
   /* Borders */
   --border-subtle: #E2E8F0;
@@ -176,6 +181,23 @@
 }
 
 /* ---- Curated Contrast-Safe Brand Accent Presets (Dark & Light) ---- */
+:root[data-accent="amber"] {
+  --primary: #F59E0B;
+  --primary-hover: #FBBF24;
+  --primary-dark: #D97706;
+  --primary-light: rgba(245, 158, 11, 0.12);
+  --primary-glow: rgba(245, 158, 11, 0.2);
+  --on-primary: #09090B;
+}
+[data-theme="light"][data-accent="amber"] {
+  --primary: #D97706;
+  --primary-hover: #B45309;
+  --primary-dark: #92400E;
+  --primary-light: rgba(217, 119, 6, 0.1);
+  --primary-glow: rgba(217, 119, 6, 0.2);
+  --on-primary: #FFFFFF;
+}
+
 :root[data-accent="emerald"] {
   --primary: #10B981;
   --primary-hover: #34D399;
@@ -193,20 +215,22 @@
   --on-primary: #FFFFFF;
 }
 
+:root[data-accent="cobalt"],
 :root[data-accent="blue"] {
-  --primary: #3B82F6;
-  --primary-hover: #60A5FA;
-  --primary-dark: #2563EB;
-  --primary-light: rgba(59, 130, 246, 0.15);
-  --primary-glow: rgba(59, 130, 246, 0.24);
-  --on-primary: #FFFFFF;
+  --primary: #50BCD9;
+  --primary-hover: #70CAE2;
+  --primary-dark: #1F559E;
+  --primary-light: rgba(80, 188, 217, 0.14);
+  --primary-glow: rgba(80, 188, 217, 0.22);
+  --on-primary: #0B2449;
 }
+[data-theme="light"][data-accent="cobalt"],
 [data-theme="light"][data-accent="blue"] {
-  --primary: #2563EB;
-  --primary-hover: #1D4ED8;
-  --primary-dark: #1E40AF;
-  --primary-light: rgba(37, 99, 235, 0.1);
-  --primary-glow: rgba(37, 99, 235, 0.2);
+  --primary: #1F559E;
+  --primary-hover: #16407A;
+  --primary-dark: #0B2449;
+  --primary-light: rgba(31, 85, 158, 0.10);
+  --primary-glow: rgba(31, 85, 158, 0.20);
   --on-primary: #FFFFFF;
 }
 

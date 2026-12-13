@@ -30,7 +30,7 @@ export default async function CustomerDisplayPage() {
   return (
     <CustomerDisplayClient
       storeId={storeId}
-      defaultBusinessName={settings?.businessName || session.user.store.name || 'ShwePOS'}
+      defaultBusinessName={settings?.businessName || session.user.store.name || 'TallyMM'}
       defaultBusinessNameMm={settings?.businessNameMm || null}
       defaultLogo={settings?.logo || null}
       defaultReceiptFooter={settings?.receiptFooter || null}

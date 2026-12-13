@@ -208,7 +208,7 @@ export function downloadSalesCsv(sales: SaleRecord[]): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `shwepos-sales-${getMyanmarDateKey()}.csv`;
+  link.download = `tallymm-sales-${getMyanmarDateKey()}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

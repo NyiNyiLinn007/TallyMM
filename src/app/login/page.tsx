@@ -12,6 +12,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { clearCustomerDisplayStorage } from '@/lib/customerDisplayChannel';
 import { CheckCircle2, ChevronLeft, Moon, Sun } from '@/components/ui/Icons';
 import { ThemeAccentPicker } from '@/components/ui/ThemeAccentPicker';
+import { BrandLogoIcon, BrandWordmark } from '@/components/ui/BrandLogo';
 
 function clearResidualClientTenantState() {
   useCartStore.getState().clearOnLogout();
@@ -82,8 +83,8 @@ export default function LoginPage() {
     } else if (params.get('reason') === 'store_suspended') {
       setError(
         t(
-          'Your store account is currently suspended or has no active branch. Please contact ShwePOS support.',
-          'သင့်ဆိုင်အကောင့်ကို ယာယီရပ်ဆိုင်းထားပါသည် သို့မဟုတ် အသုံးပြုနိုင်သော ဆိုင်မရှိပါ။ ShwePOS Support သို့ ဆက်သွယ်ပါ။'
+          'Your store account is currently suspended or has no active branch. Please contact TallyMM support.',
+          'သင့်ဆိုင်အကောင့်ကို ယာယီရပ်ဆိုင်းထားပါသည် သို့မဟုတ် အသုံးပြုနိုင်သော ဆိုင်မရှိပါ။ TallyMM Support သို့ ဆက်သွယ်ပါ။'
         )
       );
       clearResidualClientTenantState();
@@ -138,8 +139,8 @@ export default function LoginPage() {
       } else if (result?.code === 'STORE_SUSPENDED') {
         setError(
           t(
-            'Your store account is currently suspended or inactive. Please contact ShwePOS support.',
-            'သင့်ဆိုင်အကောင့်ကို ယာယီရပ်ဆိုင်းထားပါသည်။ ShwePOS Support သို့ ဆက်သွယ်ပါ။'
+            'Your store account is currently suspended or inactive. Please contact TallyMM support.',
+            'သင့်ဆိုင်အကောင့်ကို ယာယီရပ်ဆိုင်းထားပါသည်။ TallyMM Support သို့ ဆက်သွယ်ပါ။'
           )
         );
       } else if (result?.error) {
@@ -219,8 +220,12 @@ export default function LoginPage() {
 
         {/* Logo */}
         <div className="login-logo">
-          <div className="login-logo-icon">S</div>
-          <h1>ShwePOS</h1>
+          <div style={{ display: 'inline-flex', justifyContent: 'center', marginBottom: 10 }}>
+            <BrandLogoIcon size={52} />
+          </div>
+          <h1>
+            <BrandWordmark showIcon={false} fontSize="1.65rem" />
+          </h1>
           <p>{t('loginSubtitle')}</p>
         </div>
 
@@ -271,7 +276,7 @@ export default function LoginPage() {
               id="email"
               type="email"
               className="input"
-              placeholder="admin@shwepos.com"
+              placeholder="owner@tallymm.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
@@ -333,7 +338,7 @@ export default function LoginPage() {
               borderTop: '1px solid var(--border-subtle)',
             }}
           >
-            {t('New to ShwePOS?', 'ShwePOS အသစ်သုံးမလား?')}{' '}
+            {t('New to TallyMM?', 'TallyMM အသစ်သုံးမလား?')}{' '}
             <Link href="/register" style={{ color: 'var(--primary)', fontWeight: 600 }}>
               {trialOffer.days > 0
                 ? language === 'mm'
@@ -353,7 +358,7 @@ export default function LoginPage() {
             marginTop: 'var(--space-xl)',
           }}
         >
-          ShwePOS v1.0 • © {new Date().getFullYear()}
+          TallyMM v1.0 • © {new Date().getFullYear()}
         </p>
       </div>
     </div>
