@@ -123,15 +123,16 @@ export default function Receipt({ data, onNewSale, closeLabel }: ReceiptProps) {
           </div>
         </div>
 
-        <div
-          className={`receipt-printable receipt-container receipt-${paperSize}`}
-          style={{
-            padding: 'var(--space-xl)',
-            fontFamily: 'var(--font-mono)',
-            fontSize: paperSize === '58mm' ? '11px' : 'var(--text-sm)',
-          }}
-          id="receipt-content"
-        >
+        <div className="modal-body" style={{ padding: 0 }}>
+          <div
+            className={`receipt-printable receipt-container receipt-${paperSize}`}
+            style={{
+              padding: 'var(--space-lg)',
+              fontFamily: 'var(--font-mono)',
+              fontSize: paperSize === '58mm' ? '11px' : 'var(--text-sm)',
+            }}
+            id="receipt-content"
+          >
           {/* Header */}
           <div style={{ textAlign: 'center', marginBottom: 'var(--space-lg)' }}>
             {logo && (
@@ -412,6 +413,7 @@ export default function Receipt({ data, onNewSale, closeLabel }: ReceiptProps) {
                 </div>
               </>
             )}
+          </div>
           </div>
         </div>
 

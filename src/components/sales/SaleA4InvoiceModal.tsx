@@ -43,7 +43,7 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
         </div>
 
         <div className="modal-body">
-          <div className="flex gap-xs" style={{ marginBottom: 'var(--space-md)' }}>
+          <div className="flex gap-xs" style={{ marginBottom: 'var(--space-md)', flexWrap: 'wrap' }}>
             <button
               type="button"
               className={`btn btn-sm ${docType === 'INVOICE' ? 'btn-primary' : 'btn-secondary'}`}
@@ -65,12 +65,12 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
             style={{
               background: '#ffffff',
               color: '#000000',
-              padding: 28,
+              padding: 'clamp(14px, 3vw, 28px)',
               border: '1px solid var(--border-color)',
               borderRadius: 'var(--radius-md)',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #0f172a', paddingBottom: 14, marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, borderBottom: '2px solid #0f172a', paddingBottom: 14, marginBottom: 16 }}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                 {businessLogo && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -95,7 +95,7 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, fontSize: 12, marginBottom: 14 }}>
               <div>
                 <div>
                   <strong>{t('Bill To', 'ဝယ်ယူသူ')}:</strong> {sale.customer?.name || t('Walk-in Customer', 'လက်လီဝယ်သူ')}
@@ -139,17 +139,18 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
               </div>
             )}
 
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: 16 }}>
+            <div style={{ overflowX: 'auto', marginBottom: 16 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
                 <tr style={{ background: '#f1f5f9', borderBottom: '1px solid #0f172a' }}>
                   <th style={{ padding: 6, textAlign: 'left' }}>#</th>
                   <th style={{ padding: 6, textAlign: 'left' }}>{t('Product', 'ကုန်ပစ္စည်း')}</th>
-                  <th style={{ padding: 6, textAlign: 'right' }}>{t('Qty', 'အရေအတွက်')}</th>
+                  <th style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>{t('Qty', 'အရေအတွက်')}</th>
                   {docType === 'INVOICE' && (
                     <>
-                      <th style={{ padding: 6, textAlign: 'right' }}>{t('Unit Price', 'တစ်ခုဈေး')}</th>
-                      <th style={{ padding: 6, textAlign: 'right' }}>{t('Discount', 'လျှော့ဈေး')}</th>
-                      <th style={{ padding: 6, textAlign: 'right' }}>{t('Total', 'စုစုပေါင်း')}</th>
+                      <th style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>{t('Unit Price', 'တစ်ခုဈေး')}</th>
+                      <th style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>{t('Discount', 'လျှော့ဈေး')}</th>
+                      <th style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>{t('Total', 'စုစုပေါင်း')}</th>
                     </>
                   )}
                 </tr>
@@ -160,7 +161,7 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
                   return (
                     <tr key={item.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                       <td style={{ padding: 6 }}>{idx + 1}</td>
-                      <td style={{ padding: 6 }}>
+                      <td style={{ padding: 6, minWidth: 110 }}>
                         <div style={{ fontWeight: 600 }}>
                           {language === 'mm' && item.product?.nameMm
                             ? item.product.nameMm
@@ -170,7 +171,7 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
                           <div style={{ fontSize: 10, color: '#64748b' }}>{item.product.sku}</div>
                         )}
                       </td>
-                      <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace' }}>
+                      <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                         <div>
                           {formatQuantity(item.quantity, soldUnit)} {soldUnit}
                         </div>
@@ -182,13 +183,13 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
                       </td>
                       {docType === 'INVOICE' && (
                         <>
-                          <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace' }}>
+                          <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                             {formatCurrency(item.unitPrice)}
                           </td>
-                          <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace' }}>
+                          <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                             {item.discount > 0 ? `−${formatCurrency(item.discount)}` : '—'}
                           </td>
-                          <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>
+                          <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', fontWeight: 600, whiteSpace: 'nowrap' }}>
                             {formatCurrency(item.total)}
                           </td>
                         </>
@@ -198,6 +199,7 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
                 })}
               </tbody>
             </table>
+            </div>
 
             {docType === 'INVOICE' && (
               <div style={{ maxWidth: 280, marginLeft: 'auto', fontSize: 12, marginBottom: 18 }}>
@@ -254,7 +256,7 @@ export function SaleA4InvoiceModal({ sale, onClose }: SaleA4InvoiceModalProps) {
             )}
 
             {/* Signature Lines */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, marginTop: 32, fontSize: 11, textAlign: 'center', color: '#475569' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'clamp(16px, 5vw, 48px)', marginTop: 32, fontSize: 11, textAlign: 'center', color: '#475569' }}>
               <div>
                 <div style={{ borderTop: '1px solid #94a3b8', paddingTop: 6 }}>
                   {t('Authorized Signature', 'ဆိုင်တာဝန်ခံ လက်မှတ်')}

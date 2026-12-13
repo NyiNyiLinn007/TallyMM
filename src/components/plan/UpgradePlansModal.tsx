@@ -92,7 +92,7 @@ export function UpgradePlansModal({
       <div
         className="modal"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 960, width: '95vw', maxHeight: '90vh', overflowY: 'auto' }}
+        style={{ maxWidth: 960, width: '95vw' }}
       >
         <div
           className="modal-header"
@@ -126,6 +126,7 @@ export function UpgradePlansModal({
           style={{
             display: 'flex',
             justifyContent: 'center',
+            flexWrap: 'wrap',
             gap: 8,
             margin: 'var(--space-md) 0 var(--space-lg)',
           }}
@@ -173,7 +174,7 @@ export function UpgradePlansModal({
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))',
                 gap: 'var(--space-md)',
               }}
             >
@@ -426,7 +427,7 @@ export function UpgradePlansModal({
                       )}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 {canManageBilling ? (
                   <Link
                     href="/billing"

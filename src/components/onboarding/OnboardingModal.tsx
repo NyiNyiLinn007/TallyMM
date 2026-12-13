@@ -154,8 +154,9 @@ export function OnboardingModal({ activeStore }: OnboardingModalProps) {
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div
         className="modal"
-        style={{ maxWidth: 540, width: '95vw', padding: 'var(--space-xl)' }}
+        style={{ maxWidth: 540, width: '95vw' }}
       >
+        <div className="modal-body" style={{ padding: 'clamp(16px, 3vw, 28px)' }}>
         {/* Step Progress Dots */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-lg)' }}>
           <span className="badge badge-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -300,7 +301,7 @@ export function OnboardingModal({ activeStore }: OnboardingModalProps) {
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep(1)}>
                 {t('Back', 'နောက်သို့')}
               </button>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -388,6 +389,7 @@ export function OnboardingModal({ activeStore }: OnboardingModalProps) {
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

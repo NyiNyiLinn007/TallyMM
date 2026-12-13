@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAppStore } from '@/lib/store';
 import { useI18n } from '@/lib/i18n';
-import { CheckCircle2, Lock, RefreshCw } from '@/components/ui/Icons';
+import { CheckCircle2, Lock, Moon, RefreshCw, Sun } from '@/components/ui/Icons';
+import { ThemeAccentPicker } from '@/components/ui/ThemeAccentPicker';
 
 function ResetPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { toggleLanguage } = useAppStore();
+  const { theme, toggleTheme, toggleLanguage } = useAppStore();
   const { language, t } = useI18n();
 
   const [email, setEmail] = useState(searchParams.get('email') || '');
@@ -125,7 +126,17 @@ function ResetPasswordForm() {
   return (
     <div className="login-page" style={{ padding: 'var(--space-lg) var(--space-md)' }}>
       <div className="login-card animate-slide-up" style={{ maxWidth: 440 }}>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--space-sm)' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, marginBottom: 'var(--space-sm)' }}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-sm"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? t('switchToLight') : t('switchToDark')}
+            aria-label={theme === 'dark' ? t('switchToLight') : t('switchToDark')}
+          >
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+          <ThemeAccentPicker placement="bottom-end" />
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -287,6 +298,8 @@ function ResetPasswordForm() {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 8,
             marginTop: 'var(--space-lg)',
             paddingTop: 'var(--space-md)',
             borderTop: '1px solid var(--border-subtle)',

@@ -77,7 +77,7 @@ export function PricingCardsSection({
           )}
         </p>
 
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginTop: 20 }}>
           <button
             type="button"
             className={`btn btn-sm ${billingCycle === 'MONTHLY' ? 'btn-primary' : 'btn-secondary'}`}
@@ -102,7 +102,7 @@ export function PricingCardsSection({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(290px, 100%), 1fr))',
           gap: 20,
           alignItems: 'stretch',
         }}
@@ -307,7 +307,7 @@ export function PricingCardsSection({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))',
               gap: 14,
             }}
           >

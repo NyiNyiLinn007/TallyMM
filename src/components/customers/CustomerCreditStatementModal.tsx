@@ -109,7 +109,7 @@ export function CustomerCreditStatementModal({
             style={{
               background: '#ffffff',
               color: '#000000',
-              padding: paperSize === '80mm' ? 12 : 24,
+              padding: paperSize === '80mm' ? 12 : 'clamp(14px, 3vw, 24px)',
               borderRadius: 'var(--radius-md)',
               border: '1px solid var(--border-color)',
               maxWidth: paperSize === '80mm' ? 320 : '100%',
@@ -169,13 +169,14 @@ export function CustomerCreditStatementModal({
             <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 6 }}>
               {t('Credit Invoices', 'အကြွေးဘောင်ချာများ')} ({creditSales.length})
             </div>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11, marginBottom: 14 }}>
+            <div style={{ overflowX: 'auto', marginBottom: 14 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid #0f172a' }}>
-                  <th style={{ textAlign: 'left', padding: '4px 2px' }}>{t('Invoice', 'ဘောင်ချာ')}</th>
-                  <th style={{ textAlign: 'left', padding: '4px 2px' }}>{t('Date', 'ရက်စွဲ')}</th>
-                  <th style={{ textAlign: 'right', padding: '4px 2px' }}>{t('Total', 'စုစုပေါင်း')}</th>
-                  <th style={{ textAlign: 'right', padding: '4px 2px' }}>{t('Due', 'ကျန်ငွေ')}</th>
+                  <th style={{ textAlign: 'left', padding: '4px 2px', whiteSpace: 'nowrap' }}>{t('Invoice', 'ဘောင်ချာ')}</th>
+                  <th style={{ textAlign: 'left', padding: '4px 2px', whiteSpace: 'nowrap' }}>{t('Date', 'ရက်စွဲ')}</th>
+                  <th style={{ textAlign: 'right', padding: '4px 2px', whiteSpace: 'nowrap' }}>{t('Total', 'စုစုပေါင်း')}</th>
+                  <th style={{ textAlign: 'right', padding: '4px 2px', whiteSpace: 'nowrap' }}>{t('Due', 'ကျန်ငွေ')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -188,12 +189,12 @@ export function CustomerCreditStatementModal({
                 ) : (
                   creditSales.map((s) => (
                     <tr key={s.id} style={{ borderBottom: '1px dashed #cbd5e1' }}>
-                      <td style={{ padding: '4px 2px', fontFamily: 'monospace' }}>{s.invoiceNumber}</td>
-                      <td style={{ padding: '4px 2px' }}>{formatDate(s.createdAt)}</td>
-                      <td style={{ textAlign: 'right', padding: '4px 2px', fontFamily: 'monospace' }}>
+                      <td style={{ padding: '4px 2px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{s.invoiceNumber}</td>
+                      <td style={{ padding: '4px 2px', whiteSpace: 'nowrap' }}>{formatDate(s.createdAt)}</td>
+                      <td style={{ textAlign: 'right', padding: '4px 2px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                         {formatCurrency(s.totalAmount)}
                       </td>
-                      <td style={{ textAlign: 'right', padding: '4px 2px', fontFamily: 'monospace', fontWeight: 700 }}>
+                      <td style={{ textAlign: 'right', padding: '4px 2px', fontFamily: 'monospace', fontWeight: 700, whiteSpace: 'nowrap' }}>
                         {formatCurrency(s.dueAmount ?? 0)}
                       </td>
                     </tr>
@@ -201,32 +202,35 @@ export function CustomerCreditStatementModal({
                 )}
               </tbody>
             </table>
+            </div>
 
             {repayments.length > 0 && (
               <>
                 <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 6 }}>
                   {t('Recent Repayments', 'လတ်တလော အကြွေးပြန်ဆပ်မှုများ')}
                 </div>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11, marginBottom: 14 }}>
+                <div style={{ overflowX: 'auto', marginBottom: 14 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid #0f172a' }}>
-                      <th style={{ textAlign: 'left', padding: '4px 2px' }}>{t('Date', 'ရက်စွဲ')}</th>
-                      <th style={{ textAlign: 'left', padding: '4px 2px' }}>{t('Method', 'နည်းလမ်း')}</th>
-                      <th style={{ textAlign: 'right', padding: '4px 2px' }}>{t('Paid', 'ပေးဆပ်ငွေ')}</th>
+                      <th style={{ textAlign: 'left', padding: '4px 2px', whiteSpace: 'nowrap' }}>{t('Date', 'ရက်စွဲ')}</th>
+                      <th style={{ textAlign: 'left', padding: '4px 2px', whiteSpace: 'nowrap' }}>{t('Method', 'နည်းလမ်း')}</th>
+                      <th style={{ textAlign: 'right', padding: '4px 2px', whiteSpace: 'nowrap' }}>{t('Paid', 'ပေးဆပ်ငွေ')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {repayments.slice(0, 10).map((r) => (
                       <tr key={r.id} style={{ borderBottom: '1px dashed #cbd5e1' }}>
-                        <td style={{ padding: '4px 2px' }}>{formatDateTime(r.createdAt)}</td>
-                        <td style={{ padding: '4px 2px' }}>{getPaymentMethodLabel(r.method, t)}</td>
-                        <td style={{ textAlign: 'right', padding: '4px 2px', fontFamily: 'monospace', fontWeight: 700 }}>
+                        <td style={{ padding: '4px 2px', whiteSpace: 'nowrap' }}>{formatDateTime(r.createdAt)}</td>
+                        <td style={{ padding: '4px 2px', whiteSpace: 'nowrap' }}>{getPaymentMethodLabel(r.method, t)}</td>
+                        <td style={{ textAlign: 'right', padding: '4px 2px', fontFamily: 'monospace', fontWeight: 700, whiteSpace: 'nowrap' }}>
                           {formatCurrency(r.amount)}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                </div>
               </>
             )}
 

@@ -49,12 +49,12 @@ export function QuotationPrintModal({
             style={{
               background: '#ffffff',
               color: '#000000',
-              padding: 28,
+              padding: 'clamp(14px, 3vw, 28px)',
               border: '1px solid var(--border-color)',
               borderRadius: 'var(--radius-md)',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid #0f172a', paddingBottom: 14, marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, borderBottom: '2px solid #0f172a', paddingBottom: 14, marginBottom: 16 }}>
               <div>
                 <div style={{ fontSize: 20, fontWeight: 800 }}>
                   {businessName} {businessNameMm ? `(${businessNameMm})` : ''}
@@ -81,24 +81,25 @@ export function QuotationPrintModal({
                 ` (${quotation.customer?.phone || quotation.customerPhone})`}
             </div>
 
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: 16 }}>
+            <div style={{ overflowX: 'auto', marginBottom: 16 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
                 <tr style={{ background: '#f1f5f9', borderBottom: '1px solid #0f172a' }}>
                   <th style={{ padding: 6, textAlign: 'left' }}>#</th>
                   <th style={{ padding: 6, textAlign: 'left' }}>{t('Item Description', 'ပစ္စည်းအမည်')}</th>
-                  <th style={{ padding: 6, textAlign: 'right' }}>{t('Qty', 'အရေအတွက်')}</th>
-                  <th style={{ padding: 6, textAlign: 'right' }}>{t('Unit Price', 'တစ်ခုဈေး')}</th>
+                  <th style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>{t('Qty', 'အရေအတွက်')}</th>
+                  <th style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>{t('Unit Price', 'တစ်ခုဈေး')}</th>
                   {hasItemDiscounts && (
-                    <th style={{ padding: 6, textAlign: 'right' }}>{t('Discount', 'လျှော့ဈေး')}</th>
+                    <th style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>{t('Discount', 'လျှော့ဈေး')}</th>
                   )}
-                  <th style={{ padding: 6, textAlign: 'right' }}>{t('Total', 'စုစုပေါင်း')}</th>
+                  <th style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>{t('Total', 'စုစုပေါင်း')}</th>
                 </tr>
               </thead>
               <tbody>
                 {(quotation.items ?? []).map((item, i) => (
                   <tr key={item.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                     <td style={{ padding: 6 }}>{i + 1}</td>
-                    <td style={{ padding: 6 }}>
+                    <td style={{ padding: 6, minWidth: 110 }}>
                       <div style={{ fontWeight: 600 }}>
                         {language === 'mm' && item.product?.nameMm
                           ? item.product.nameMm
@@ -108,25 +109,26 @@ export function QuotationPrintModal({
                         <div style={{ fontSize: 10, color: '#64748b' }}>{item.product.sku}</div>
                       )}
                     </td>
-                    <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace' }}>
+                    <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                       {formatQuantity(item.quantity, item.unitName || item.product?.unit)}{' '}
                       {item.unitName || item.product?.unit}
                     </td>
-                    <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace' }}>
+                    <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                       {formatCurrency(item.unitPrice)}
                     </td>
                     {hasItemDiscounts && (
-                      <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', color: Number(item.discount || 0) > 0 ? '#b91c1c' : '#64748b' }}>
+                      <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap', color: Number(item.discount || 0) > 0 ? '#b91c1c' : '#64748b' }}>
                         {Number(item.discount || 0) > 0 ? `−${formatCurrency(item.discount)}` : '—'}
                       </td>
                     )}
-                    <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>
+                    <td style={{ padding: 6, textAlign: 'right', fontFamily: 'monospace', fontWeight: 600, whiteSpace: 'nowrap' }}>
                       {formatCurrency(item.total)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
 
             <div style={{ maxWidth: 280, marginLeft: 'auto', fontSize: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>

@@ -83,15 +83,16 @@ export function ShiftReportModal({ reportShift, onClose }: ShiftReportModalProps
           </div>
         </div>
 
-        <div
-          id="shift-report-content"
-          className={`receipt-printable receipt-container receipt-${paperSize}`}
-          style={{
-            padding: 'var(--space-xl)',
-            fontFamily: 'var(--font-mono)',
-            fontSize: paperSize === '58mm' ? '11px' : 'var(--text-sm)',
-          }}
-        >
+        <div className="modal-body" style={{ padding: 0 }}>
+          <div
+            id="shift-report-content"
+            className={`receipt-printable receipt-container receipt-${paperSize}`}
+            style={{
+              padding: 'var(--space-lg)',
+              fontFamily: 'var(--font-mono)',
+              fontSize: paperSize === '58mm' ? '11px' : 'var(--text-sm)',
+            }}
+          >
           <div style={{ textAlign: 'center', marginBottom: 'var(--space-md)' }}>
             <div style={{ fontSize: 'var(--text-lg)', fontWeight: 800 }}>
               {businessName || 'TallyMM'}
@@ -227,6 +228,7 @@ export function ShiftReportModal({ reportShift, onClose }: ShiftReportModalProps
             <div style={{ marginTop: 4 }}>
               {t('Cashier / Manager Signature', 'ငွေကိုင် / မန်နေဂျာ လက်မှတ်')}
             </div>
+          </div>
           </div>
         </div>
 

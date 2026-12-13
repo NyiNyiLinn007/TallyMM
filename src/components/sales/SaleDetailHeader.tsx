@@ -18,8 +18,8 @@ export default function SaleDetailHeader({ invoiceNumber }: { invoiceNumber: str
           >
             ←
           </Link>
-          <div>
-            <h1 className="page-title">{invoiceNumber}</h1>
+          <div style={{ minWidth: 0 }}>
+            <h1 className="page-title" style={{ wordBreak: 'break-word' }}>{invoiceNumber}</h1>
             <p className="page-subtitle">{t('saleDetails')}</p>
           </div>
         </div>

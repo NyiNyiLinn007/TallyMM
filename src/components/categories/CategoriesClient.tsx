@@ -247,7 +247,7 @@ export function CategoriesClient({
             )}
           </div>
         ) : (
-          <div className="grid-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+          <div className="grid-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))' }}>
             {filteredCategories.map((category) => (
               <div key={category.id} className="glass-card" style={{ padding: 'var(--space-lg)' }}>
                 <div className="flex items-center justify-between" style={{ marginBottom: 'var(--space-md)' }}>

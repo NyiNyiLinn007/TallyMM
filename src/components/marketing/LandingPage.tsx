@@ -146,7 +146,7 @@ export function LandingPage({
           margin: '0 auto',
           padding: 'clamp(40px, 7vw, 84px) clamp(16px, 3vw, 28px) 48px',
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
           gap: 36,
           alignItems: 'center',
         }}
@@ -354,7 +354,7 @@ export function LandingPage({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(290px, 100%), 1fr))',
               gap: 18,
             }}
           >
