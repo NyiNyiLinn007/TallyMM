@@ -7,11 +7,11 @@ import { ThemeProvider } from '@/components/ThemeProvider';
 import { GlobalLoadingBar } from '@/components/ui/GlobalLoadingBar';
 
 function resolveMetadataBase(): URL {
-  const raw = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || 'https://tallymm.vercel.app';
+  const raw = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || 'https://tallymm.shop';
   try {
     return new URL(raw);
   } catch {
-    return new URL('https://tallymm.vercel.app');
+    return new URL('https://tallymm.shop');
   }
 }
 

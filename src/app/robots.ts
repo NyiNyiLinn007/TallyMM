@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 
 function getSiteUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || 'https://tallymm.vercel.app';
+  const raw = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || 'https://tallymm.shop';
   return raw.replace(/\/+$/, '');
 }
 

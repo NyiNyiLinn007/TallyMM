@@ -17,7 +17,7 @@
 - **State Management:** Zustand `5.x` (`cartStore.ts`, `offlineQueueStore.ts`, `settingsStore.ts`, `store.ts`)
 - **UI & Icons:** Enterprise CSS Design System (`src/app/globals.css`), `lucide-react` vector icons (`src/components/ui/Icons.tsx`), Recharts `3.x`
 - **Excel Import/Export:** `read-excel-file` & `write-excel-file` (`src/lib/dataMigration.ts`)
-- **Production URL:** `https://tallymm.vercel.app/`
+- **Production URL:** `https://tallymm.shop/`
 
 ---
 
