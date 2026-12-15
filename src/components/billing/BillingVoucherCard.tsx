@@ -86,7 +86,7 @@ export function BillingVoucherCard({
             type="text"
             className="input"
             style={{ fontFamily: 'var(--font-mono)', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            placeholder="SHWE-PRO-XXXX-XXXX"
+            placeholder="TALLY-PRO-XXXX-XXXX"
             value={voucherCode}
             onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
             required

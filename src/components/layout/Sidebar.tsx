@@ -35,6 +35,7 @@ import {
   Shield,
   CreditCard,
   MessageSquare,
+  BookOpen,
 } from '@/components/ui/Icons';
 
 interface SidebarProps {
@@ -365,6 +366,29 @@ export default function Sidebar({
               )}
             </div>
           )}
+
+          <div className="sidebar-section">
+            {!effectiveCollapsed && (
+              <div className="sidebar-section-title">
+                {t('Help', 'အကူအညီ')}
+              </div>
+            )}
+            <Link
+              href="/guide"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sidebar-link"
+              title={effectiveCollapsed ? t('User Guide', 'အသုံးပြုနည်း') : undefined}
+              onClick={closeMobileNav}
+            >
+              <span className="sidebar-link-icon">
+                <BookOpen size={17} strokeWidth={1.75} />
+              </span>
+              {!effectiveCollapsed && (
+                <span>{t('User Guide', 'အသုံးပြုနည်း')}</span>
+              )}
+            </Link>
+          </div>
 
           {isPlatformAdmin && (
             <div className="sidebar-section">

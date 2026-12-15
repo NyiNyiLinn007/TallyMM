@@ -42,6 +42,7 @@ export const PUBLIC_PAGE_PATHS = [
   '/forgot-password',
   '/reset-password',
   '/pricing',
+  '/guide',
   '/terms',
   '/privacy',
 ] as const;

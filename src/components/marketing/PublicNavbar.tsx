@@ -72,6 +72,12 @@ export function PublicNavbar({
             {t('Pricing', 'ဈေးနှုန်းများ')}
           </Link>
           <Link
+            href="/guide"
+            style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', textDecoration: 'none', fontWeight: 500 }}
+          >
+            {t('User Guide', 'အသုံးပြုနည်း')}
+          </Link>
+          <Link
             href="/#faq"
             style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', textDecoration: 'none', fontWeight: 500 }}
           >
@@ -150,6 +156,19 @@ export function PublicNavbar({
               }}
             >
               {t('Pricing', 'ဈေးနှုန်းများ')}
+            </Link>
+            <Link
+              href="/guide"
+              onClick={closeMenu}
+              style={{
+                padding: '8px 6px',
+                fontSize: 'var(--text-sm)',
+                color: 'var(--text-primary)',
+                textDecoration: 'none',
+                fontWeight: 500,
+              }}
+            >
+              {t('User Guide', 'အသုံးပြုနည်း')}
             </Link>
             <Link
               href="/#faq"

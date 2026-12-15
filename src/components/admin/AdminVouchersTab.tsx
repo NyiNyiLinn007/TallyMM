@@ -98,7 +98,7 @@ export function AdminVouchersTab({ plans }: AdminVouchersTabProps) {
           maxUses: Number(maxUses) || 1,
           expiresAt: expiresAt || null,
           batchLabel: batchLabel.trim() || null,
-          prefix: prefix.trim() || 'SHWE',
+          prefix: prefix.trim() || 'TALLY',
         }),
       });
       const json = await res.json();
@@ -257,6 +257,7 @@ export function AdminVouchersTab({ plans }: AdminVouchersTabProps) {
               maxLength={10}
               className="input"
               style={{ fontFamily: 'var(--font-mono)' }}
+              placeholder="TALLY"
               value={prefix}
               onChange={(e) => setPrefix(e.target.value.toUpperCase())}
             />

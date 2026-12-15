@@ -62,6 +62,9 @@ export function PublicFooter({
             <Link href="/pricing" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>
               {t('Pricing & Plans', 'ဈေးနှုန်းနှင့် Plan များ')}
             </Link>
+            <Link href="/guide" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>
+              {t('User Guide & Manual', 'အသုံးပြုနည်း လမ်းညွှန်')}
+            </Link>
             {allowSelfRegistration && (
               <Link href="/register" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>
                 {trialDays > 0

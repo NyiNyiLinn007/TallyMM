@@ -81,6 +81,11 @@ import {
 } from '@/lib/barcodeScanner';
 import { isPublicPath } from '@/lib/auth.config';
 import {
+  GUIDE_CHAPTERS_PART_1,
+  GUIDE_CHAPTERS_PART_2,
+  GUIDE_FAQ_ITEMS,
+} from '@/lib/guideData';
+import {
   THEME_ACCENTS,
   getThemeMetaColor,
   getThemePrimaryHex,
@@ -2349,5 +2354,23 @@ describe('Audit v2 Critical & High Regressions', () => {
     });
     assert.ok(testBlocks.some((b) => b.type === 'kv' && b.right === 'XP-58IIH'));
     assert.ok(testBlocks.some((b) => b.type === 'kv' && b.left.includes('မင်္ဂလာပါ')));
+
+    // Public /guide User Manual whitelist & bilingual content integrity
+    assert.equal(isPublicPath('/guide'), true);
+    const allChapters = [...GUIDE_CHAPTERS_PART_1, ...GUIDE_CHAPTERS_PART_2];
+    assert.equal(allChapters.length, 10);
+    assert.ok(GUIDE_FAQ_ITEMS.length >= 8);
+    const screenshotPaths: string[] = [];
+    for (const ch of allChapters) {
+      assert.ok(ch.title.en.trim().length > 0 && ch.title.mm.trim().length > 0);
+      for (const sub of ch.subsections) {
+        assert.ok(sub.title.en.trim().length > 0 && sub.title.mm.trim().length > 0);
+        for (const shot of sub.screenshots ?? []) {
+          assert.ok(shot.src.startsWith('/guide/') && shot.src.endsWith('.webp'));
+          screenshotPaths.push(shot.src);
+        }
+      }
+    }
+    assert.equal(screenshotPaths.length, 14);
   });
 });

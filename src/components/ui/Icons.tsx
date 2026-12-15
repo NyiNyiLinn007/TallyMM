@@ -91,6 +91,10 @@ import {
   BluetoothConnected,
   BluetoothOff,
   Scissors,
+  BookOpen,
+  Link2,
+  HelpCircle,
+  ChevronUp,
 } from 'lucide-react';
 
 export {
@@ -182,6 +186,10 @@ export {
   BluetoothConnected,
   BluetoothOff,
   Scissors,
+  BookOpen,
+  Link2,
+  HelpCircle,
+  ChevronUp,
 };
 
 export function NavIcon({
