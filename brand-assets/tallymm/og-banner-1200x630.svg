@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0C1829" />
+      <stop offset="55%" stop-color="#122236" />
+      <stop offset="100%" stop-color="#0E2A33" />
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="715" y1="84" x2="1136" y2="546" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#172D47" />
+      <stop offset="100%" stop-color="#112236" />
+    </linearGradient>
+    <linearGradient id="areaGrad" x1="0" y1="260" x2="0" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14C4AE" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#14C4AE" stop-opacity="0.0" />
+    </linearGradient>
+    <linearGradient id="topAccent" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#068173" />
+      <stop offset="50%" stop-color="#14C4AE" />
+      <stop offset="100%" stop-color="#0AA592" />
+    </linearGradient>
+    <pattern id="subtleGrid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="630" fill="url(#bgGrad)" />
+  <rect width="1200" height="630" fill="url(#subtleGrid)" />
+  <rect width="1200" height="7" fill="url(#topAccent)" />
+
+  <!-- Subtle architectural diagonal accent lines echoing the 4-bar emblem -->
+  <path d="M580 630 L1200 10" stroke="#14C4AE" stroke-opacity="0.09" stroke-width="2" />
+  <path d="M640 630 L1200 70" stroke="#14C4AE" stroke-opacity="0.05" stroke-width="1.5" />
+
+  <!-- LEFT COLUMN: Brand Logo Lockup -->
+  <g transform="translate(76, 84)">
+    <!-- Rounded emblem badge -->
+    <rect width="84" height="84" rx="18" fill="#1A324E" stroke="#28486B" stroke-width="1.5" />
+    <g transform="translate(17, 16) scale(0.295)" fill="#FFFFFF">
+      <path d="M0 28 H15 L39 52 V83 L22 66 V176 H0 Z" />
+      <path d="M49 0 H71 V98 L169 0 V176 H147 V53 L71 129 V176 H49 Z" fill="#14C4AE" />
+      <path d="M98 0 H120 V34 L98 56 Z" />
+      <path d="M120 95 V176 H98 V117 Z" />
+    </g>
+
+    <!-- Wordmark -->
+    <text x="104" y="48" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="48" font-weight="800" letter-spacing="-1.2">
+      <tspan fill="#FFFFFF">Tally</tspan><tspan fill="#14C4AE">MM</tspan>
+    </text>
+    <text x="106" y="74" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="13.5" font-weight="600" letter-spacing="3.8" fill="#94A3B8">BUSINESS SOLUTIONS</text>
+  </g>
+
+  <!-- Main Headline -->
+  <text x="76" y="256" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="46" font-weight="800" letter-spacing="-0.8" fill="#FFFFFF">Enterprise Cloud POS</text>
+  <text x="76" y="314" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="45" font-weight="800" letter-spacing="-0.8">
+    <tspan fill="#FFFFFF">&amp; Profit</tspan><tspan dx="12" fill="#14C4AE">for Myanmar Retail</tspan>
+  </text>
+
+  <!-- Subtitle -->
+  <text x="76" y="368" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="20" font-weight="400" fill="#CBD5E1">Barcode Checkout  ·  58/80mm Thermal Receipts  ·  Multi-Branch</text>
+  <text x="76" y="398" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="20" font-weight="400" fill="#CBD5E1">Inventory &amp; Expiry  ·  Credit Ledger  ·  Shift Cash Drawer &amp; P&amp;L</text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(76, 444)">
+    <rect x="0" y="0" width="184" height="40" rx="20" fill="#0AA592" fill-opacity="0.18" stroke="#14C4AE" stroke-opacity="0.55" stroke-width="1.2" />
+    <text x="92" y="25" text-anchor="middle" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#5EEAD4">14-Day Free Pro Trial</text>
+
+    <rect x="198" y="0" width="160" height="40" rx="20" fill="#1A324E" stroke="#2B4B6E" stroke-width="1.2" />
+    <text x="278" y="25" text-anchor="middle" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#E2E8F0">EN / MM Bilingual</text>
+
+    <rect x="372" y="0" width="142" height="40" rx="20" fill="#1A324E" stroke="#2B4B6E" stroke-width="1.2" />
+    <text x="443" y="25" text-anchor="middle" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#E2E8F0">Offline Queue</text>
+  </g>
+
+  <!-- Footer Domain Bar -->
+  <g transform="translate(76, 534)">
+    <circle cx="8" cy="8" r="5" fill="#14C4AE" />
+    <text x="24" y="14" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="0.4" fill="#FFFFFF">tallymm.shop</text>
+    <text x="184" y="14" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="16" font-weight="500" fill="#94A3B8">·  Mini-Marts, Grocery Shops &amp; Pharmacies</text>
+  </g>
+
+  <!-- RIGHT COLUMN: Sleek Live POS & P&L Preview Card -->
+  <g>
+    <rect x="716" y="84" width="412" height="462" rx="20" fill="url(#cardGrad)" stroke="#27476B" stroke-width="1.5" />
+
+    <!-- Top card status bar -->
+    <circle cx="746" cy="118" r="5.5" fill="#14C4AE" />
+    <text x="760" y="123" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#E2E8F0">Live Store Dashboard</text>
+    <rect x="984" y="104" width="118" height="28" rx="14" fill="#0AA592" fill-opacity="0.2" stroke="#14C4AE" stroke-opacity="0.45" stroke-width="1" />
+    <text x="1043" y="122" text-anchor="middle" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="12" font-weight="700" fill="#5EEAD4">UTC+6:30 MMT</text>
+
+    <line x1="740" y1="146" x2="1104" y2="146" stroke="#254263" stroke-width="1" />
+
+    <!-- Primary KPI -->
+    <text x="742" y="180" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#94A3B8">TODAY'S NET REVENUE</text>
+    <text x="742" y="226" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="38" font-weight="800" fill="#FFFFFF">1,485,000 <tspan fill="#14C4AE" font-size="28">K</tspan></text>
+
+    <!-- Chart Frame -->
+    <rect x="742" y="248" width="360" height="140" rx="12" fill="#0F1F33" stroke="#223C5B" stroke-width="1" />
+    <!-- Subtle chart gridlines -->
+    <line x1="758" y1="286" x2="1086" y2="286" stroke="#1F3652" stroke-width="1" stroke-dasharray="4 4" />
+    <line x1="758" y1="324" x2="1086" y2="324" stroke="#1F3652" stroke-width="1" stroke-dasharray="4 4" />
+    <line x1="758" y1="362" x2="1086" y2="362" stroke="#1F3652" stroke-width="1" />
+
+    <!-- Rising Profit Area + Line -->
+    <path d="M764 352 L814 334 L864 340 L914 312 L964 298 L1014 282 L1076 266 L1076 376 L764 376 Z" fill="url(#areaGrad)" />
+    <polyline points="764,352 814,334 864,340 914,312 964,298 1014,282 1076,266" fill="none" stroke="#14C4AE" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="1076" cy="266" r="5.5" fill="#14C4AE" stroke="#FFFFFF" stroke-width="2" />
+
+    <!-- Two Mini Metric Tiles -->
+    <rect x="742" y="404" width="172" height="68" rx="12" fill="#102136" stroke="#223C5B" stroke-width="1" />
+    <text x="758" y="428" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="12" font-weight="600" fill="#94A3B8">NET PROFIT</text>
+    <text x="758" y="456" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="21" font-weight="800" fill="#5EEAD4">+342,500 K</text>
+
+    <rect x="930" y="404" width="172" height="68" rx="12" fill="#102136" stroke="#223C5B" stroke-width="1" />
+    <text x="946" y="428" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="12" font-weight="600" fill="#94A3B8">CASH DRAWER</text>
+    <text x="946" y="456" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="19" font-weight="800" fill="#FFFFFF">Balanced ✓</text>
+
+    <!-- Bottom Receipt Strip -->
+    <rect x="742" y="486" width="360" height="40" rx="10" fill="#0B1624" stroke="#1F3652" stroke-width="1" />
+    <text x="758" y="511" font-family="Consolas, Menlo, monospace" font-size="12.5" font-weight="700" fill="#CBD5E1">INV-20261215-0084</text>
+    <text x="1086" y="511" text-anchor="end" font-family="Segoe UI, Inter, Roboto, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#14C4AE">KBZPay · 80mm Ready</text>
+  </g>
+</svg>

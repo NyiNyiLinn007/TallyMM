@@ -57,19 +57,19 @@ export const metadata: Metadata = {
     url: '/',
     images: [
       {
-        url: '/icon-512.png',
-        width: 512,
-        height: 512,
-        alt: 'TallyMM — Enterprise Retail POS',
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'TallyMM — Enterprise Cloud POS & Profit for Myanmar Retail',
       },
     ],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'TallyMM — Enterprise Retail POS for Myanmar',
     description:
       'Bilingual EN/MM cloud POS for Myanmar retail shops: thermal printing, barcode scanning, inventory, credit ledger, and net profit reports.',
-    images: ['/icon-512.png'],
+    images: ['/og-image.png'],
   },
 };
 

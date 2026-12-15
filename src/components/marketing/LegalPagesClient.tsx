@@ -31,7 +31,7 @@ export function TermsPageClient({
           {t('Terms of Service', 'အသုံးပြုမှု စည်းကမ်းချက်များ')}
         </h1>
         <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 28 }}>
-          {t('Effective Date: November 2026', 'အကျုံးဝင်သည့်ရက်စွဲ − နိုဝင်ဘာ ၂၀၂၆')}
+          {t('Effective Date: December 2026', 'အကျုံးဝင်သည့်ရက်စွဲ − ဒီဇင်ဘာ ၂၀၂၆')}
         </p>
 
         <div className="glass-card" style={{ padding: 'var(--space-xl)', display: 'flex', flexDirection: 'column', gap: 18, fontSize: 'var(--text-sm)', lineHeight: 1.75 }}>
@@ -74,6 +74,18 @@ export function TermsPageClient({
               )}
             </p>
           </section>
+
+          <section>
+            <h2 className="heading-4" style={{ marginBottom: 6 }}>
+              {t('4. Refund & Transfer Error Policy', '၄။ ငွေပြန်အမ်းခြင်းနှင့် မှားလွှဲငွေ မူဝါဒ')}
+            </h2>
+            <p style={{ color: 'var(--text-secondary)' }}>
+              {t(
+                'Because every new store receives a free trial to evaluate all features before paying, activated subscription plans and add-on periods are generally non-refundable. However, if you accidentally submit a duplicate payment or incorrect transfer amount, please contact TallyMM Support with your transaction reference within 7 days for full verification and refund or billing credit adjustment.',
+                'ဆိုင်အသစ်တိုင်းအတွက် ငွေမပေးချေမီ စနစ်ကို အပြည့်အစုံ စမ်းသပ်အသုံးပြုနိုင်သော အခမဲ့အစမ်းသုံးကာလ ပေးထားပြီးဖြစ်သဖြင့် အတည်ပြုဖွင့်လှစ်ပြီးသော Plan နှင့် Add-On သက်တမ်းများကို ယေဘုယျအားဖြင့် ငွေပြန်မအမ်းပါ။ သို့သော် ငွေလွှဲနှစ်ထပ်ဖြစ်ခြင်း သို့မဟုတ် ပမာဏမှားလွှဲမိခြင်း ဖြစ်ပေါ်ပါက ၇ ရက်အတွင်း ငွေလွှဲနံပါတ်နှင့်တကွ TallyMM Support သို့ ဆက်သွယ်ပါက စစ်ဆေး၍ ငွေပြန်အမ်းခြင်း သို့မဟုတ် သက်တမ်းချိန်ညှိပေးခြင်း ဆောင်ရွက်ပေးပါမည်။'
+              )}
+            </p>
+          </section>
         </div>
       </main>
       <PublicFooter
@@ -100,7 +112,7 @@ export function PrivacyPageClient({
           {t('Privacy Policy', 'ကိုယ်ရေးလုံခြုံမှု မူဝါဒ')}
         </h1>
         <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 28 }}>
-          {t('Effective Date: November 2026', 'အကျုံးဝင်သည့်ရက်စွဲ − နိုဝင်ဘာ ၂၀၂၆')}
+          {t('Effective Date: December 2026', 'အကျုံးဝင်သည့်ရက်စွဲ − ဒီဇင်ဘာ ၂၀၂၆')}
         </p>
 
         <div className="glass-card" style={{ padding: 'var(--space-xl)', display: 'flex', flexDirection: 'column', gap: 18, fontSize: 'var(--text-sm)', lineHeight: 1.75 }}>
@@ -136,6 +148,18 @@ export function PrivacyPageClient({
               {t(
                 'You retain 100% ownership of your shop data. Eligible plans include full 24-sheet Excel export and CSV downloads at any time.',
                 'သင့်ဆိုင်၏ ဒေတာအားလုံးကို သင် ၁၀၀% ပိုင်ဆိုင်ပြီး CSV နှင့် Excel Backup ဖိုင်များအဖြစ် အချိန်မရွေး ပြန်လည်ထုတ်ယူနိုင်ပါသည်။'
+              )}
+            </p>
+          </section>
+
+          <section>
+            <h2 className="heading-4" style={{ marginBottom: 6 }}>
+              {t('4. Data Retention & Account Deletion', '၄။ ဒေတာထိန်းသိမ်းမှုနှင့် အကောင့်ဖျက်သိမ်းခြင်း')}
+            </h2>
+            <p style={{ color: 'var(--text-secondary)' }}>
+              {t(
+                'Your store data is preserved safely even if a paid subscription downgrades to the Free plan. Store owners may request permanent account and store data deletion at any time by emailing our support address from their verified owner email.',
+                'ငွေပေးချေထားသော Plan သက်တမ်းကုန်၍ Free Plan သို့ ပြောင်းလဲသွားသည့်တိုင် သင့်ဆိုင်ဒေတာများကို လုံခြုံစွာ ဆက်လက်ထိန်းသိမ်းထားပေးပါသည်။ ဆိုင်ပိုင်ရှင်များသည် အတည်ပြုထားသော Owner Email မှတစ်ဆင့် Support Email သို့ ဆက်သွယ်၍ အကောင့်နှင့် ဆိုင်ဒေတာအားလုံး အပြီးအပိုင် ဖျက်သိမ်းပေးရန် အချိန်မရွေး တောင်းဆိုနိုင်ပါသည်။'
               )}
             </p>
           </section>
