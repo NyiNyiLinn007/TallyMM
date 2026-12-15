@@ -73,7 +73,7 @@ export const metadata: Metadata = {
   },
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('shwepos-app-store');var parsed=raw?JSON.parse(raw):null;var st=parsed&&parsed.state?parsed.state:null;var ver=parsed&&typeof parsed.version==='number'?parsed.version:0;var t=st&&st.theme==='dark'?'dark':'light';var lightMap={cobalt:'#1F559E',emerald:'#059669',amber:'#D97706',indigo:'#4F46E5',rose:'#E11D48',slate:'#334155'};var darkMap={cobalt:'#0B2449',emerald:'#065F46',amber:'#92400E',indigo:'#3730A3',rose:'#9F1239',slate:'#1E293B'};var rawA=st&&st.accent;if(ver<2&&(rawA==='amber'||rawA==='blue')){rawA='cobalt';}var a=rawA&&lightMap[rawA]?rawA:'cobalt';document.documentElement.setAttribute('data-theme',t);document.documentElement.setAttribute('data-accent',a);var tc=t==='dark'?darkMap[a]:lightMap[a];var m=document.querySelector('meta[name="theme-color"]');if(m){m.setAttribute('content',tc);}if(st&&st.language==='mm'){document.documentElement.lang='my';}}catch(e){document.documentElement.setAttribute('data-theme','light');document.documentElement.setAttribute('data-accent','cobalt');}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('shwepos-app-store');var parsed=raw?JSON.parse(raw):null;var st=parsed&&parsed.state?parsed.state:null;var ver=parsed&&typeof parsed.version==='number'?parsed.version:0;var t=st&&st.theme==='dark'?'dark':'light';var lightMap={teal:'#068173',cobalt:'#1F559E',amber:'#D97706',indigo:'#4F46E5',rose:'#E11D48',slate:'#122236'};var darkMap={teal:'#122236',cobalt:'#0B2449',amber:'#92400E',indigo:'#3730A3',rose:'#9F1239',slate:'#0B1624'};var rawA=st&&st.accent;if(ver<3&&(rawA==='cobalt'||rawA==='emerald'||rawA==='blue'||(ver<2&&rawA==='amber'))){rawA='teal';}var a=rawA&&lightMap[rawA]?rawA:'teal';document.documentElement.setAttribute('data-theme',t);document.documentElement.setAttribute('data-accent',a);var tc=t==='dark'?darkMap[a]:lightMap[a];var m=document.querySelector('meta[name="theme-color"]');if(m){m.setAttribute('content',tc);}if(st&&st.language==='mm'){document.documentElement.lang='my';}}catch(e){document.documentElement.setAttribute('data-theme','light');document.documentElement.setAttribute('data-accent','teal');}})();`;
 
 export default async function RootLayout({
   children,
@@ -83,9 +83,9 @@ export default async function RootLayout({
   const nonce = (await headers()).get('x-nonce') ?? undefined;
 
   return (
-    <html lang="en" data-theme="light" data-accent="cobalt" suppressHydrationWarning>
+    <html lang="en" data-theme="light" data-accent="teal" suppressHydrationWarning>
       <head>
-        <meta name="theme-color" content="#1F559E" />
+        <meta name="theme-color" content="#068173" />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>

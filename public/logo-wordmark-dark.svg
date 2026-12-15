@@ -1,21 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 480" width="1480" height="480" fill="none">
-  <g transform="translate(80, 56) scale(0.71875)">
-    <rect x="0" y="0" width="512" height="512" rx="112" fill="#1F559E" />
-  <!-- Top Horizontal Tally Bars -->
-  <rect x="98" y="106" width="316" height="24" fill="#50BCD9" />
-  <rect x="98" y="154" width="316" height="24" fill="#FFFFFF" />
-  <!-- Four Vertical Tally Pillar Bars -->
-  <rect x="172" y="210" width="24" height="198" fill="#FFFFFF" />
-  <rect x="220" y="210" width="24" height="198" fill="#FFFFFF" />
-  <rect x="268" y="210" width="24" height="198" fill="#50BCD9" />
-  <rect x="316" y="210" width="24" height="198" fill="#50BCD9" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 224" fill="none">
+  <rect width="760" height="224" rx="20" fill="#122236" />
+  <g transform="translate(28, 24)" fill="#FFFFFF">
+    <path d="M0 28 H15 L39 52 V83 L22 66 V176 H0 Z" />
+  <path d="M49 0 H71 V98 L169 0 V176 H147 V53 L71 129 V176 H49 Z" />
+  <path d="M98 0 H120 V34 L98 56 Z" />
+  <path d="M120 95 V176 H98 V117 Z" />
   </g>
-  <text
-    x="512"
-    y="314"
-    font-family="'Segoe UI', 'Plus Jakarta Sans', 'Inter', Arial, sans-serif"
-    font-size="228"
-    font-weight="700"
-    letter-spacing="-6"
-  ><tspan fill="#FFFFFF">Tally</tspan><tspan fill="#50BCD9">MM</tspan></text>
+  <text x="236" y="130" font-family="Inter, 'Segoe UI', Roboto, Arial, sans-serif" font-size="110" font-weight="800" letter-spacing="-2.5">
+    <tspan fill="#FFFFFF">Tally</tspan><tspan fill="#14C4AE">MM</tspan>
+  </text>
+  <text x="242" y="194" font-family="Inter, 'Segoe UI', Roboto, Arial, sans-serif" font-size="28" font-weight="600" letter-spacing="7.2" fill="#CBD5E1">BUSINESS SOLUTIONS</text>
 </svg>

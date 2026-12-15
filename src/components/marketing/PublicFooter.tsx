@@ -41,7 +41,7 @@ export function PublicFooter({
       >
         <div>
           <div style={{ marginBottom: 10 }}>
-            <BrandWordmark iconSize={28} fontSize="1.05rem" />
+            <BrandWordmark iconSize={30} fontSize="1.1rem" showTagline />
           </div>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', lineHeight: 1.7 }}>
             {t(

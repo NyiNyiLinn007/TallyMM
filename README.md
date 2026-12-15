@@ -1,6 +1,6 @@
-# ShwePOS
+# TallyMM — Business Solutions
 
-ShwePOS is a Next.js, NextAuth, Prisma, and PostgreSQL point-of-sale application.
+TallyMM is a Next.js, NextAuth, Prisma, and PostgreSQL enterprise point-of-sale and profit accounting platform for Myanmar retail businesses.
 
 ## Setup
 

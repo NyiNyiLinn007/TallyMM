@@ -1,11 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
-  <rect x="0" y="0" width="512" height="512" rx="112" fill="#000000" />
-  <!-- Top Horizontal Tally Bars -->
-  <rect x="98" y="106" width="316" height="24" fill="#FFFFFF" />
-  <rect x="98" y="154" width="316" height="24" fill="#FFFFFF" />
-  <!-- Four Vertical Tally Pillar Bars -->
-  <rect x="172" y="210" width="24" height="198" fill="#FFFFFF" />
-  <rect x="220" y="210" width="24" height="198" fill="#FFFFFF" />
-  <rect x="268" y="210" width="24" height="198" fill="#FFFFFF" />
-  <rect x="316" y="210" width="24" height="198" fill="#FFFFFF" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <g transform="translate(58.2, 49.6) scale(2.34)" fill="#000000">
+    <path d="M0 28 H15 L39 52 V83 L22 66 V176 H0 Z" />
+  <path d="M49 0 H71 V98 L169 0 V176 H147 V53 L71 129 V176 H49 Z" />
+  <path d="M98 0 H120 V34 L98 56 Z" />
+  <path d="M120 95 V176 H98 V117 Z" />
+  </g>
 </svg>

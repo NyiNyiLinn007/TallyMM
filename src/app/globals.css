@@ -1,24 +1,24 @@
 /* ============================================
    TallyMM Design System - Global Styles
-   Enterprise Retail POS System (Cobalt Blue / Cyan / Dark Navy)
+   Business Solutions POS (Midnight Navy / Emerald Teal)
    ============================================ */
 
 /* ---- CSS Custom Properties (Design Tokens) ---- */
 :root {
   color-scheme: dark;
   /* Brand Palette Constants */
-  --brand-cobalt: #1F559E;
-  --brand-cyan: #50BCD9;
-  --brand-navy: #0B2449;
+  --brand-navy: #122236;
+  --brand-teal: #14C4AE;
+  --brand-teal-deep: #068173;
 
-  /* Primary - TallyMM Brand Cyan on Dark Mode (AAA contrast with Dark Navy ink) */
-  --primary: #50BCD9;
+  /* Primary - TallyMM Brand Emerald Teal on Dark Mode (AAA contrast with Midnight Navy ink) */
+  --primary: #14C4AE;
   --accent-primary: var(--primary);
-  --primary-hover: #70CAE2;
-  --primary-dark: #1F559E;
-  --primary-light: rgba(80, 188, 217, 0.14);
-  --primary-glow: rgba(80, 188, 217, 0.22);
-  --on-primary: #0B2449;
+  --primary-hover: #2DD4BF;
+  --primary-dark: #0AA592;
+  --primary-light: rgba(20, 196, 174, 0.14);
+  --primary-glow: rgba(20, 196, 174, 0.24);
+  --on-primary: #122236;
 
   /* Surfaces - Matte Zinc Dark Theme */
   --bg-root: #09090B;
@@ -120,16 +120,17 @@
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
 }
 
-/* ---- Light Theme Override (Clean Enterprise Slate + TallyMM Cobalt/Navy) ---- */
+/* ---- Light Theme Override (Clean Enterprise Slate + TallyMM Midnight Navy / Emerald Teal) ---- */
 [data-theme="light"] {
   color-scheme: light;
-  /* Primary - TallyMM Cobalt Blue (AAA contrast with white ink) */
-  --primary: #1F559E;
+  --brand-teal: #0AA592;
+  /* Primary - TallyMM Deep Emerald Teal (WCAG AA 4.78:1 contrast with white ink) */
+  --primary: #068173;
   --accent-primary: var(--primary);
-  --primary-hover: #16407A;
-  --primary-dark: #0B2449;
-  --primary-light: rgba(31, 85, 158, 0.10);
-  --primary-glow: rgba(31, 85, 158, 0.20);
+  --primary-hover: #056D61;
+  --primary-dark: #122236;
+  --primary-light: rgba(10, 165, 146, 0.11);
+  --primary-glow: rgba(10, 165, 146, 0.22);
   --on-primary: #FFFFFF;
 
   /* Surfaces - Clean Slate Light Theme */
@@ -144,11 +145,11 @@
   /* Surface Card Tokens */
   --glass-bg: #FFFFFF;
   --glass-border: #E2E8F0;
-  --glass-shadow: 0 1px 2px rgba(11, 36, 73, 0.05);
+  --glass-shadow: 0 1px 2px rgba(18, 34, 54, 0.05);
 
-  /* Text Colors - TallyMM Dark Navy Ink */
-  --text-primary: #0B2449;
-  --text-secondary: #3B4F6B;
+  /* Text Colors - TallyMM Deep Midnight Navy Ink */
+  --text-primary: #122236;
+  --text-secondary: #334155;
   --text-muted: #64748B;
   --text-inverse: #FFFFFF;
 
@@ -159,8 +160,8 @@
   --warning-light: rgba(217, 119, 6, 0.1);
   --danger: #DC2626;
   --danger-light: rgba(220, 38, 38, 0.09);
-  --info: #1F559E;
-  --info-light: rgba(31, 85, 158, 0.09);
+  --info: #0284C7;
+  --info-light: rgba(2, 132, 199, 0.09);
 
   /* Borders */
   --border-subtle: #E2E8F0;
@@ -181,6 +182,25 @@
 }
 
 /* ---- Curated Contrast-Safe Brand Accent Presets (Dark & Light) ---- */
+:root[data-accent="teal"],
+:root[data-accent="emerald"] {
+  --primary: #14C4AE;
+  --primary-hover: #2DD4BF;
+  --primary-dark: #0AA592;
+  --primary-light: rgba(20, 196, 174, 0.14);
+  --primary-glow: rgba(20, 196, 174, 0.24);
+  --on-primary: #122236;
+}
+[data-theme="light"][data-accent="teal"],
+[data-theme="light"][data-accent="emerald"] {
+  --primary: #068173;
+  --primary-hover: #056D61;
+  --primary-dark: #122236;
+  --primary-light: rgba(10, 165, 146, 0.11);
+  --primary-glow: rgba(10, 165, 146, 0.22);
+  --on-primary: #FFFFFF;
+}
+
 :root[data-accent="amber"] {
   --primary: #F59E0B;
   --primary-hover: #FBBF24;
@@ -195,23 +215,6 @@
   --primary-dark: #92400E;
   --primary-light: rgba(217, 119, 6, 0.1);
   --primary-glow: rgba(217, 119, 6, 0.2);
-  --on-primary: #FFFFFF;
-}
-
-:root[data-accent="emerald"] {
-  --primary: #10B981;
-  --primary-hover: #34D399;
-  --primary-dark: #059669;
-  --primary-light: rgba(16, 185, 129, 0.14);
-  --primary-glow: rgba(16, 185, 129, 0.22);
-  --on-primary: #09090B;
-}
-[data-theme="light"][data-accent="emerald"] {
-  --primary: #059669;
-  --primary-hover: #047857;
-  --primary-dark: #065F46;
-  --primary-light: rgba(5, 150, 105, 0.1);
-  --primary-glow: rgba(5, 150, 105, 0.2);
   --on-primary: #FFFFFF;
 }
 
@@ -277,11 +280,11 @@
   --on-primary: #09090B;
 }
 [data-theme="light"][data-accent="slate"] {
-  --primary: #334155;
-  --primary-hover: #1E293B;
-  --primary-dark: #0F172A;
-  --primary-light: rgba(51, 65, 85, 0.1);
-  --primary-glow: rgba(51, 65, 85, 0.2);
+  --primary: #122236;
+  --primary-hover: #1E3652;
+  --primary-dark: #0B1624;
+  --primary-light: rgba(18, 34, 54, 0.09);
+  --primary-glow: rgba(18, 34, 54, 0.18);
   --on-primary: #FFFFFF;
 }
 

@@ -276,8 +276,8 @@ export async function forwardResendInboundEmail(
   const originalText = detail?.text?.trim() || '(Empty message body)';
 
   const bannerHtml = `
-    <div style="margin:0 0 18px;padding:14px 16px;background:#F8FAFC;border:1px solid #CBD5E1;border-left:4px solid #1F559E;border-radius:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;line-height:1.6;color:#0B2449;">
-      <div style="font-weight:800;margin-bottom:4px;">Tally<span style="color:#50BCD9;">MM</span> Support Inbox Forward</div>
+    <div style="margin:0 0 18px;padding:14px 16px;background:#F8FAFC;border:1px solid #CBD5E1;border-left:4px solid #0AA592;border-radius:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;line-height:1.6;color:#122236;">
+      <div style="font-weight:800;margin-bottom:4px;">Tally<span style="color:#0AA592;">MM</span> Support Inbox Forward</div>
       <div><strong>From:</strong> ${escapeHtml(fromAddress)}</div>
       <div><strong>To:</strong> ${escapeHtml(toJoined)}</div>
       <div><strong>Received (MMT):</strong> ${escapeHtml(receivedMmt)}</div>
@@ -287,7 +287,7 @@ export async function forwardResendInboundEmail(
 
   const bodyHtml = originalHtml
     ? `${bannerHtml}<div>${originalHtml}</div>`
-    : `${bannerHtml}<pre style="white-space:pre-wrap;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.6;color:#0B2449;">${escapeHtml(originalText)}</pre>`;
+    : `${bannerHtml}<pre style="white-space:pre-wrap;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.6;color:#122236;">${escapeHtml(originalText)}</pre>`;
 
   const bodyText = [
     '--- TallyMM Support Inbox Forward ---',

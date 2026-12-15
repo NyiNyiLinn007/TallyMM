@@ -7,7 +7,7 @@ import { persist } from 'zustand/middleware';
 
 export type Language = 'en' | 'mm';
 export type Theme = 'dark' | 'light';
-export type ThemeAccent = 'cobalt' | 'amber' | 'emerald' | 'indigo' | 'rose' | 'slate';
+export type ThemeAccent = 'teal' | 'cobalt' | 'amber' | 'indigo' | 'rose' | 'slate';
 
 export interface ThemeAccentPreset {
   id: ThemeAccent;
@@ -22,24 +22,24 @@ export interface ThemeAccentPreset {
 
 export const THEME_ACCENTS: readonly ThemeAccentPreset[] = [
   {
+    id: 'teal',
+    labelEn: 'Tally Teal',
+    labelMm: 'Tally စိမ်းပြာ',
+    swatch: '#0AA592',
+    primaryLight: '#068173',
+    primaryDark: '#14C4AE',
+    pwaBarLight: '#068173',
+    pwaBarDark: '#122236',
+  },
+  {
     id: 'cobalt',
-    labelEn: 'Tally Blue',
-    labelMm: 'Tally အပြာ',
+    labelEn: 'Cobalt Blue',
+    labelMm: 'ကိုဘော့ပြာ',
     swatch: '#1F559E',
     primaryLight: '#1F559E',
     primaryDark: '#50BCD9',
     pwaBarLight: '#1F559E',
     pwaBarDark: '#0B2449',
-  },
-  {
-    id: 'emerald',
-    labelEn: 'Emerald',
-    labelMm: 'မြစိမ်း',
-    swatch: '#059669',
-    primaryLight: '#059669',
-    primaryDark: '#10B981',
-    pwaBarLight: '#059669',
-    pwaBarDark: '#065F46',
   },
   {
     id: 'amber',
@@ -73,13 +73,13 @@ export const THEME_ACCENTS: readonly ThemeAccentPreset[] = [
   },
   {
     id: 'slate',
-    labelEn: 'Slate',
-    labelMm: 'ခဲရောင်',
-    swatch: '#334155',
-    primaryLight: '#334155',
+    labelEn: 'Midnight Navy',
+    labelMm: 'နက်ပြာရောင်',
+    swatch: '#122236',
+    primaryLight: '#122236',
     primaryDark: '#94A3B8',
-    pwaBarLight: '#334155',
-    pwaBarDark: '#1E293B',
+    pwaBarLight: '#122236',
+    pwaBarDark: '#0B1624',
   },
 ] as const;
 
@@ -124,7 +124,7 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       language: 'en',
       theme: 'light',
-      accent: 'cobalt',
+      accent: 'teal',
       sidebarCollapsed: false,
       lowStockRefreshKey: 0,
       setLanguage: (language) => set({ language }),
@@ -133,7 +133,7 @@ export const useAppStore = create<AppState>()(
       setTheme: (theme) => set({ theme }),
       toggleTheme: () =>
         set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
-      setAccent: (accent) => set({ accent: isValidThemeAccent(accent) ? accent : 'cobalt' }),
+      setAccent: (accent) => set({ accent: isValidThemeAccent(accent) ? accent : 'teal' }),
       setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
       toggleSidebar: () =>
         set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
@@ -142,13 +142,17 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'shwepos-app-store',
-      version: 2,
+      version: 3,
       migrate: (persistedState: unknown, version: number) => {
         const state = (persistedState ?? {}) as Record<string, unknown>;
-        if (version < 2) {
-          const prevAccent = state.accent;
-          if (!isValidThemeAccent(prevAccent) || prevAccent === 'amber') {
-            state.accent = 'cobalt';
+        const prevAccent = state.accent;
+        if (version < 3) {
+          if (
+            !isValidThemeAccent(prevAccent) ||
+            prevAccent === 'cobalt' ||
+            (version < 2 && prevAccent === 'amber')
+          ) {
+            state.accent = 'teal';
           }
         }
         return state as unknown as AppState;

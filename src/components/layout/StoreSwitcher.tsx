@@ -326,7 +326,7 @@ export function StoreSwitcher({ activeStore, stores, collapsed }: StoreSwitcherP
                       required
                       value={branchName}
                       onChange={(e) => setBranchName(e.target.value)}
-                      placeholder={t('e.g. Shwe Mini Mart - Mandalay', 'ဥပမာ - ရွှေမီနီမတ် (မန္တလေး)')}
+                      placeholder={t('e.g. Yangon Mini Mart - Mandalay', 'ဥပမာ - ရန်ကုန် မီနီမတ် (မန္တလေး)')}
                     />
                   </div>
                   <div className="input-group">

@@ -106,12 +106,15 @@ export function SubscriptionInvoiceModal({
             lineHeight: 1.6,
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #0F172A', paddingBottom: 12, marginBottom: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #122236', paddingBottom: 12, marginBottom: 14 }}>
             <div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: '#0B2449' }}>
-                Tally<span style={{ color: '#50BCD9' }}>MM</span>
+              <div style={{ fontSize: 18, fontWeight: 800, color: '#122236', lineHeight: 1.1 }}>
+                Tally<span style={{ color: '#0AA592' }}>MM</span>
               </div>
-              <div style={{ fontSize: 11, color: '#475569' }}>
+              <div style={{ fontSize: 9, fontWeight: 600, letterSpacing: '0.18em', color: '#475569', marginTop: 2 }}>
+                BUSINESS SOLUTIONS
+              </div>
+              <div style={{ fontSize: 11, color: '#475569', marginTop: 3 }}>
                 {t('Subscription Billing Receipt', 'စာရင်းသွင်း ငွေပေးချေမှု ပြေစာ')}
               </div>
             </div>

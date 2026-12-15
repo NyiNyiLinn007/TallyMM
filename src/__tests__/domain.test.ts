@@ -650,8 +650,8 @@ describe('Audit Regression Tests (MMK Calculator, Cart Coexistence, Mix-and-Matc
       Settings: [
         {
           id: 'default',
-          businessName: 'ShwePOS',
-          businessNameMm: 'ရွှေPOS',
+          businessName: 'TallyMM',
+          businessNameMm: 'TallyMM',
           address: null,
           phone: null,
           email: null,
@@ -689,7 +689,7 @@ describe('Medium/Low Audit Hardening Regressions', () => {
     assert.equal(isSafeImageUrl('javascript:alert(1)'), false);
     assert.equal(isSafeImageUrl('//evil.example/x.png'), false);
     assert.equal(isSafeImageUrl('data:image/webp;base64,UklGRh4AAABXRUJQ'), true);
-    assert.equal(isSafeImageUrl('https://shwepos.vercel.app/logo.png'), true);
+    assert.equal(isSafeImageUrl('https://tallymm.shop/logo.png'), true);
     assert.equal(isSafeImageUrl('/logo.png'), true);
   });
 
@@ -748,7 +748,7 @@ describe('Medium/Low Audit Hardening Regressions', () => {
   });
 
   it('classifies foreground API calls while silencing background polls and same-route links', () => {
-    const origin = 'https://shwepos.vercel.app';
+    const origin = 'https://tallymm.shop';
     assert.equal(classifyApiRequest('/api/auth/validate-session', 'GET', origin), 'ignore');
     assert.equal(classifyApiRequest('/api/inventory/low-stock-count', 'GET', origin), 'ignore');
     assert.equal(classifyApiRequest('/api/promotions/active', 'GET', origin), 'ignore');
@@ -758,10 +758,10 @@ describe('Medium/Low Audit Hardening Regressions', () => {
     assert.equal(classifyApiRequest('/api/reports?startDate=2026-11-01', 'GET', origin), 'read');
     assert.equal(classifyApiRequest('https://external.example/api/test', 'GET', origin), 'ignore');
 
-    assert.equal(isInternalNavigationUrl('/products', 'https://shwepos.vercel.app/sales'), true);
-    assert.equal(isInternalNavigationUrl('/sales', 'https://shwepos.vercel.app/sales'), false);
-    assert.equal(isInternalNavigationUrl('#section', 'https://shwepos.vercel.app/sales'), false);
-    assert.equal(isInternalNavigationUrl('https://google.com', 'https://shwepos.vercel.app/sales'), false);
+    assert.equal(isInternalNavigationUrl('/products', 'https://tallymm.shop/sales'), true);
+    assert.equal(isInternalNavigationUrl('/sales', 'https://tallymm.shop/sales'), false);
+    assert.equal(isInternalNavigationUrl('#section', 'https://tallymm.shop/sales'), false);
+    assert.equal(isInternalNavigationUrl('https://google.com', 'https://tallymm.shop/sales'), false);
   });
 });
 
@@ -983,9 +983,9 @@ describe('Audit v2 Critical & High Regressions', () => {
     assert.equal(
       isValidCsrfHeaders({
         origin: 'null',
-        referer: 'https://shwepos.vercel.app/settings',
-        requestHost: 'shwepos.vercel.app',
-        configuredUrls: ['https://shwepos.vercel.app'],
+        referer: 'https://tallymm.shop/settings',
+        requestHost: 'tallymm.shop',
+        configuredUrls: ['https://tallymm.shop'],
         isProduction: true,
       }),
       false
@@ -993,10 +993,10 @@ describe('Audit v2 Critical & High Regressions', () => {
     // HTTP downgrade origin must be rejected against HTTPS configured URL in production
     assert.equal(
       isValidCsrfHeaders({
-        origin: 'http://shwepos.vercel.app',
+        origin: 'http://tallymm.shop',
         referer: null,
-        requestHost: 'shwepos.vercel.app',
-        configuredUrls: ['https://shwepos.vercel.app'],
+        requestHost: 'tallymm.shop',
+        configuredUrls: ['https://tallymm.shop'],
         isProduction: true,
       }),
       false
@@ -1004,10 +1004,10 @@ describe('Audit v2 Critical & High Regressions', () => {
     // Exact HTTPS origin passes
     assert.equal(
       isValidCsrfHeaders({
-        origin: 'https://shwepos.vercel.app',
+        origin: 'https://tallymm.shop',
         referer: null,
-        requestHost: 'shwepos.vercel.app',
-        configuredUrls: ['https://shwepos.vercel.app'],
+        requestHost: 'tallymm.shop',
+        configuredUrls: ['https://tallymm.shop'],
         isProduction: true,
       }),
       true
@@ -1016,9 +1016,9 @@ describe('Audit v2 Critical & High Regressions', () => {
     // Audit v5 (L-1): Reject non-localhost HTTP origins in production even when configuredUrls is empty
     assert.equal(
       isValidCsrfHeaders({
-        origin: 'http://shwepos.vercel.app',
+        origin: 'http://tallymm.shop',
         referer: null,
-        requestHost: 'shwepos.vercel.app',
+        requestHost: 'tallymm.shop',
         configuredUrls: [],
         isProduction: true,
       }),
@@ -1131,7 +1131,7 @@ describe('Audit v2 Critical & High Regressions', () => {
 
     // Grapheme-safe Myanmar shop/user initials (never splits combining vowels)
     assert.equal(getFirstGrapheme('ရွှေမီနီမတ်'), 'ရွှေ');
-    assert.equal(getFirstGrapheme('  ShwePOS'), 'S');
+    assert.equal(getFirstGrapheme('  TallyMM'), 'T');
     assert.equal(getInitials('Min  Naing  Win'), 'MN');
     assert.equal(getInitials('(Admin) Mg'), 'AM');
     assert.equal(getInitials('ရွှေ မီနီ'), 'ရွှေမီ');
@@ -1639,22 +1639,22 @@ describe('Audit v2 Critical & High Regressions', () => {
       true
     );
 
-    // Curated theme accent presets validation, PWA meta theme-color & Zustand store update (TallyMM Cobalt default)
+    // Curated theme accent presets validation, PWA meta theme-color & Zustand store update (TallyMM Emerald Teal default)
     assert.equal(THEME_ACCENTS.length, 6);
-    assert.equal(THEME_ACCENTS[0].id, 'cobalt');
+    assert.equal(THEME_ACCENTS[0].id, 'teal');
+    assert.equal(isValidThemeAccent('teal'), true);
     assert.equal(isValidThemeAccent('cobalt'), true);
-    assert.equal(isValidThemeAccent('emerald'), true);
     assert.equal(isValidThemeAccent('neon-pink'), false);
+    assert.equal(getThemeMetaColor('teal', 'light'), '#068173');
+    assert.equal(getThemeMetaColor('teal', 'dark'), '#122236');
+    assert.equal(getThemePrimaryHex('teal', 'light'), '#068173');
+    assert.equal(getThemePrimaryHex('teal', 'dark'), '#14C4AE');
     assert.equal(getThemeMetaColor('cobalt', 'light'), '#1F559E');
     assert.equal(getThemeMetaColor('cobalt', 'dark'), '#0B2449');
-    assert.equal(getThemePrimaryHex('cobalt', 'light'), '#1F559E');
-    assert.equal(getThemePrimaryHex('cobalt', 'dark'), '#50BCD9');
-    assert.equal(getThemeMetaColor('emerald', 'light'), '#059669');
-    assert.equal(getThemeMetaColor('emerald', 'dark'), '#065F46');
     useAppStore.getState().setAccent('amber');
     assert.equal(useAppStore.getState().accent, 'amber');
-    useAppStore.getState().setAccent('cobalt');
-    assert.equal(useAppStore.getState().accent, 'cobalt');
+    useAppStore.getState().setAccent('teal');
+    assert.equal(useAppStore.getState().accent, 'teal');
 
     // Store owner feedback & admin reply Zod validation
     assert.equal(

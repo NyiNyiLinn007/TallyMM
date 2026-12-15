@@ -534,7 +534,7 @@ export function AdminPlatformConfigTab({
                 className="input"
                 value={config.supportEmail ?? ''}
                 onChange={(e) => updateField('supportEmail', e.target.value || null)}
-                placeholder="support@shwepos.shop"
+                placeholder="support@tallymm.shop"
               />
             </div>
           </div>

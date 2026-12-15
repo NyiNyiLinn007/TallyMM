@@ -18,7 +18,7 @@ export default function GlobalError({
           justifyContent: 'center',
           padding: 24,
           background: '#F8FAFC',
-          color: '#0B2449',
+          color: '#122236',
           fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
         }}
       >
@@ -33,8 +33,11 @@ export default function GlobalError({
             textAlign: 'center',
           }}
         >
-          <div style={{ fontSize: 14, fontWeight: 800, color: '#0B2449', marginBottom: 8 }}>
-            Tally<span style={{ color: '#50BCD9' }}>MM</span>
+          <div style={{ fontSize: 16, fontWeight: 800, color: '#122236', marginBottom: 2 }}>
+            Tally<span style={{ color: '#0AA592' }}>MM</span>
+          </div>
+          <div style={{ fontSize: 9, fontWeight: 600, letterSpacing: '0.2em', color: '#475569', marginBottom: 12 }}>
+            BUSINESS SOLUTIONS
           </div>
           <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 8px' }}>
             Application Error / စနစ်အမှားအယွင်း
@@ -54,7 +57,7 @@ export default function GlobalError({
               type="button"
               onClick={() => reset()}
               style={{
-                background: '#1F559E',
+                background: '#068173',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: 8,
@@ -70,7 +73,7 @@ export default function GlobalError({
               href="/"
               style={{
                 background: '#F1F5F9',
-                color: '#0B2449',
+                color: '#122236',
                 border: '1px solid #E2E8F0',
                 borderRadius: 8,
                 padding: '10px 18px',

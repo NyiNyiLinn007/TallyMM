@@ -1,12 +1,12 @@
 {
-  "name": "TallyMM - Enterprise Retail POS",
+  "name": "TallyMM — Business Solutions",
   "short_name": "TallyMM",
   "description": "Modern Enterprise Point of Sale & Profit Accounting System for Myanmar Retail & Businesses",
   "start_url": "/pos",
   "scope": "/",
   "display": "standalone",
   "background_color": "#F8FAFC",
-  "theme_color": "#1F559E",
+  "theme_color": "#122236",
   "orientation": "any",
   "icons": [
     {

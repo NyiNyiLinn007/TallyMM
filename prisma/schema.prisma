@@ -653,8 +653,8 @@ model CashDrawerMovement {
 model Settings {
   id                 String  @id @default(cuid())
   storeId            String  @unique
-  businessName       String  @default("ShwePOS")
-  businessNameMm     String? @default("ရွှေPOS")
+  businessName       String  @default("TallyMM")
+  businessNameMm     String? @default("TallyMM")
   address            String?
   phone              String?
   email              String?

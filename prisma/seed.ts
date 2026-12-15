@@ -10,18 +10,21 @@ const prisma = new PrismaClient();
 
 async function main() {
   // Production safety guard
-  if (process.env.NODE_ENV === 'production' || process.env.SHWEPOS_ALLOW_DEMO_SEED !== 'true') {
+  const allowDemoSeed =
+    process.env.TALLYMM_ALLOW_DEMO_SEED === 'true' ||
+    process.env.SHWEPOS_ALLOW_DEMO_SEED === 'true';
+  if (process.env.NODE_ENV === 'production' || !allowDemoSeed) {
     console.error('⛔ DANGER: Seed script should NOT run in production!');
     console.error('   This will DELETE all data. Set NODE_ENV to something else if you really mean it.');
     process.exit(1);
   }
 
-  const seedPassword = process.env.SHWEPOS_SEED_PASSWORD;
+  const seedPassword = process.env.TALLYMM_SEED_PASSWORD || process.env.SHWEPOS_SEED_PASSWORD;
   if (!seedPassword || !/^(?=.*[A-Za-z])(?=.*\d).{8,256}$/.test(seedPassword)) {
-    throw new Error('SHWEPOS_SEED_PASSWORD must be 8-256 characters and contain a letter and number.');
+    throw new Error('TALLYMM_SEED_PASSWORD must be 8-256 characters and contain a letter and number.');
   }
 
-  console.log('🌱 Seeding ShwePOS database (DEMO DATA ONLY)...');
+  console.log('🌱 Seeding TallyMM database (DEMO DATA ONLY)...');
 
   // Clean existing data
   await prisma.dataMigrationAudit.deleteMany();
@@ -104,7 +107,7 @@ async function main() {
   const defaultStore = await prisma.store.create({
     data: {
       id: 'store_default',
-      name: 'ShwePOS',
+      name: 'TallyMM',
       slug: 'default-store',
       businessType: 'RETAIL',
       phone: '09-123456789',
@@ -137,11 +140,11 @@ async function main() {
   await prisma.settings.create({
     data: {
       storeId,
-      businessName: 'ShwePOS',
-      businessNameMm: 'ရွှေPOS',
+      businessName: 'TallyMM',
+      businessNameMm: 'TallyMM',
       address: 'No. 123, Bogyoke Road, Yangon',
       phone: '09-123456789',
-      email: 'info@shwepos.com',
+      email: 'support@tallymm.shop',
       taxRate: 0,
       currencySymbol: 'K',
       receiptFooter: 'Thank you for shopping with us! / ဝယ်ယူအားပေးမှုအတွက် ကျေးဇူးတင်ပါသည်!',
@@ -156,7 +159,7 @@ async function main() {
   const admin = await prisma.user.create({
     data: {
       name: 'Admin User',
-      email: 'nyinyilinn@shwepos.com',
+      email: 'admin@tallymm.shop',
       password: adminPassword,
       role: 'ADMIN',
       phone: '09-111111111',
@@ -169,7 +172,7 @@ async function main() {
   const manager = await prisma.user.create({
     data: {
       name: 'Aung Aung',
-      email: 'manager@shwepos.com',
+      email: 'manager@tallymm.shop',
       password: managerPassword,
       role: 'MANAGER',
       phone: '09-222222222',
@@ -181,7 +184,7 @@ async function main() {
   const cashier = await prisma.user.create({
     data: {
       name: 'Ma Ma',
-      email: 'cashier@shwepos.com',
+      email: 'cashier@tallymm.shop',
       password: cashierPassword,
       role: 'CASHIER',
       phone: '09-333333333',
@@ -402,7 +405,7 @@ async function main() {
   console.log('✅ Sample expenses created');
   console.log('\n🎉 Database seeded successfully!');
   console.log('\n📧 Login Credentials (DEMO ONLY — change for production):');
-  console.log('Demo users created. Use the password supplied via SHWEPOS_SEED_PASSWORD and change it before any shared deployment.');
+  console.log('Demo users created. Use the password supplied via TALLYMM_SEED_PASSWORD and change it before any shared deployment.');
 }
 
 main()

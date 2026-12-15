@@ -359,7 +359,7 @@ describe('Pluggable Mailer, OTP Security & Public Route Whitelist', () => {
     assert.equal(timingSafeHashEqual(h1, h2), true);
     assert.equal(timingSafeHashEqual(h1, hReset), false);
     assert.equal(timingSafeHashEqual(h1, hWrong), false);
-    assert.equal(maskEmailAddress('shwepos@gmail.com'), 'sh*****@gmail.com');
+    assert.equal(maskEmailAddress('tallymm@gmail.com'), 'ta*****@gmail.com');
 
     const tpl = buildOtpEmailTemplate({
       purpose: 'EMAIL_VERIFY',

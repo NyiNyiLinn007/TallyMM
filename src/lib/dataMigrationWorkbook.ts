@@ -28,9 +28,9 @@ export type MigrationWorkbook = Array<{
 export const MEDIA_OMITTED_MARKER = '[MEDIA_OMITTED_OVER_32K]';
 const EXCEL_SAFE_MAX_CHARS = 32_000;
 
-// TallyMM Enterprise Cobalt + Slate Excel Palette
+// TallyMM Enterprise Midnight Navy + Slate Excel Palette
 const PALETTE = {
-  bannerBg: '#0F172A', // Slate 900
+  bannerBg: '#122236', // TallyMM Midnight Navy
   bannerText: '#FFFFFF',
   subBannerBg: '#FEF3C7', // Amber 100
   subBannerText: '#92400E', // Amber 800

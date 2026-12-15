@@ -140,7 +140,7 @@ export function UserFormModal({
               className={`input ${formErrors.email ? 'input-error' : ''}`}
               value={form.email}
               onChange={(e) => onChange('email', e.target.value)}
-              placeholder="user@shwepos.com"
+              placeholder="user@tallymm.shop"
             />
             {formErrors.email && (
               <span style={{ color: 'var(--danger)', fontSize: 'var(--text-xs)' }}>

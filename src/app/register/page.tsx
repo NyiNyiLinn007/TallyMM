@@ -270,7 +270,7 @@ export default function RegisterPage() {
                 id="reg-shop"
                 type="text"
                 className="input"
-                placeholder={t('e.g. Shwe Mini Mart', 'ဥပမာ- ရွှေ မီနီမတ်')}
+                placeholder={t('e.g. Yangon Mini Mart', 'ဥပမာ- ရန်ကုန် မီနီမတ်')}
                 value={shopName}
                 onChange={(e) => setShopName(e.target.value)}
                 disabled={submitting}

@@ -224,7 +224,7 @@ export default function LoginPage() {
             <BrandLogoIcon size={52} />
           </div>
           <h1>
-            <BrandWordmark showIcon={false} fontSize="1.65rem" />
+            <BrandWordmark showIcon={false} showTagline fontSize="1.65rem" />
           </h1>
           <p>{t('loginSubtitle')}</p>
         </div>

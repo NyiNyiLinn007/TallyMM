@@ -181,7 +181,7 @@ export async function listAuditLogs(filters: ListAuditLogsFilters) {
           ? {
               id: l.user.id,
               name: isExternalPlatformAdmin ? 'TallyMM Platform Support' : l.user.name,
-              email: isExternalPlatformAdmin ? 'support@shwepos.com' : l.user.email,
+              email: isExternalPlatformAdmin ? 'support@tallymm.shop' : l.user.email,
               role: isExternalPlatformAdmin
                 ? 'PLATFORM_ADMIN'
                 : l.user.storeMemberships[0]?.storeRole.name || l.user.role,

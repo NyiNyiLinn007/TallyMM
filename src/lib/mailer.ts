@@ -81,20 +81,20 @@ export function buildOtpEmailTemplate(params: {
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8" /></head>
-<body style="margin:0;padding:24px;background:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0B2449;">
+<body style="margin:0;padding:24px;background:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#122236;">
   <div style="max-width:520px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
-    <div style="padding:20px 24px;background:#0B2449;color:#FFFFFF;display:flex;align-items:center;">
-      <span style="display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:6px;background:#1F559E;color:#50BCD9;font-weight:800;margin-right:10px;">T</span>
-      <span style="font-size:18px;font-weight:800;letter-spacing:-0.01em;">Tally<span style="color:#50BCD9;">MM</span></span>
+    <div style="padding:20px 24px;background:#122236;color:#FFFFFF;">
+      <div style="font-size:20px;font-weight:800;letter-spacing:-0.02em;line-height:1.1;">Tally<span style="color:#14C4AE;">MM</span></div>
+      <div style="margin-top:4px;font-size:10px;font-weight:600;letter-spacing:0.22em;color:#CBD5E1;">BUSINESS SOLUTIONS</div>
     </div>
     <div style="padding:28px 24px;">
       <p style="margin:0 0 8px;font-size:14px;color:#64748B;">Hello ${safeName},</p>
-      <h1 style="margin:0 0 4px;font-size:20px;font-weight:700;color:#0B2449;">${titleEn}</h1>
+      <h1 style="margin:0 0 4px;font-size:20px;font-weight:700;color:#122236;">${titleEn}</h1>
       <p style="margin:0 0 16px;font-size:14px;font-weight:600;color:#475569;">${titleMm}</p>
       <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:#334155;">${bodyEn}</p>
       <p style="margin:0 0 22px;font-size:13px;line-height:1.7;color:#475569;">${bodyMm}</p>
       <div style="text-align:center;padding:18px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:20px;">
-        <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:0.28em;color:#1F559E;">${escapeHtml(code)}</div>
+        <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:0.28em;color:#068173;">${escapeHtml(code)}</div>
         <div style="margin-top:8px;font-size:12px;color:#64748B;">Expires in ${expiryMinutes} minutes • ${expiryMinutes} မိနစ်အတွင်း သက်တမ်းကုန်မည်</div>
       </div>
       <p style="margin:0;font-size:12px;line-height:1.6;color:#64748B;">
