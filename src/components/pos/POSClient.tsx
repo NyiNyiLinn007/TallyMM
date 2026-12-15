@@ -380,7 +380,7 @@ export default function POSClient({
       )}
 
       {/* Receipt */}
-      {receiptData && <Receipt data={receiptData} onNewSale={handleNewSale} />}
+      {receiptData && <Receipt data={receiptData} onNewSale={handleNewSale} autoPrintOnMount />}
     </div>
   );
 }

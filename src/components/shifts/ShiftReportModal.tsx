@@ -9,8 +9,11 @@ import {
   saveThermalPaperSize,
   type ThermalReceiptPaperSize,
 } from '@/lib/print';
+import { buildShiftReportThermalBlocks } from '@/lib/thermalDocuments';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useBluetoothPrinterStore } from '@/store/bluetoothPrinterStore';
 import { Printer, X } from '@/components/ui/Icons';
+import { BluetoothPrintButton } from '@/components/ui/BluetoothPrintButton';
 import type { Shift } from '@/components/shifts/ShiftCurrentSection';
 
 interface ShiftReportModalProps {
@@ -22,10 +25,12 @@ export function ShiftReportModal({ reportShift, onClose }: ShiftReportModalProps
   const { t } = useI18n();
   const { businessName, businessNameMm, address, phone } = useSettingsStore();
   const [paperSize, setPaperSize] = useState<ThermalReceiptPaperSize>(() => getSavedThermalPaperSize());
+  const setBtPaperWidth = useBluetoothPrinterStore((s) => s.setPaperWidth);
 
   const handleSelectPaperSize = (size: ThermalReceiptPaperSize) => {
     setPaperSize(size);
     saveThermalPaperSize(size);
+    setBtPaperWidth(size);
   };
 
   if (!reportShift) return null;
@@ -232,10 +237,43 @@ export function ShiftReportModal({ reportShift, onClose }: ShiftReportModalProps
           </div>
         </div>
 
-        <div className="modal-footer no-print" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+        <div
+          className="modal-footer no-print"
+          style={{ borderTop: '1px solid var(--border-subtle)', flexWrap: 'wrap', gap: 'var(--space-xs)' }}
+        >
           <button className="btn btn-secondary" type="button" onClick={onClose}>
             {t('Close', 'ပိတ်ရန်')}
           </button>
+          <BluetoothPrintButton
+            paperWidth={paperSize}
+            openCashDrawerOverride={false}
+            buildBlocks={() =>
+              buildShiftReportThermalBlocks(
+                reportShift,
+                { businessName: businessName || 'TallyMM', businessNameMm, address, phone },
+                {
+                  zReportTitle: t('SHIFT Z-REPORT (CLOSED)', 'အလုပ်ချိန်ပိတ် စာရင်းချုပ် (Z-REPORT)'),
+                  xReportTitle: t('SHIFT X-REPORT (OPEN)', 'ကြားဖြတ် ငွေသေတ္တာစာရင်း (X-REPORT)'),
+                  cashier: t('cashier'),
+                  opened: t('opened'),
+                  closed: t('closed'),
+                  active: t('Active', 'ဖွင့်ထားဆဲ'),
+                  transactions: t('transactions'),
+                  openingCash: t('openingCash'),
+                  cashSales: t('cashSales'),
+                  paidIn: t('Paid In', 'ငွေသွင်း'),
+                  paidOut: t('Paid Out', 'ငွေထုတ်'),
+                  refunds: t('Refunds', 'ပြန်အမ်းငွေ'),
+                  expectedCash: t('expectedCash'),
+                  actualCash: t('Actual Cash', 'လက်တွေ့ရေတွက်ငွေ'),
+                  variance: t('variance'),
+                  balanced: t('balanced'),
+                  notes: t('Notes', 'မှတ်ချက်'),
+                  signature: t('Cashier / Manager Signature', 'ငွေကိုင် / မန်နေဂျာ လက်မှတ်'),
+                }
+              )
+            }
+          />
           <button
             className="btn btn-primary"
             type="button"

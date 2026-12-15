@@ -1,7 +1,10 @@
 'use client';
 
-import type { KeyboardEvent, RefObject } from 'react';
+import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { useToast } from '@/contexts/ToastContext';
+import { useBluetoothPrinterStore } from '@/store/bluetoothPrinterStore';
+import { isWebBluetoothSupported } from '@/lib/bluetoothPrinter';
 import {
   ChevronLeft,
   WifiOff,
@@ -11,6 +14,9 @@ import {
   Keyboard,
   Camera,
   Monitor,
+  Bluetooth,
+  BluetoothConnected,
+  Loader2,
 } from '@/components/ui/Icons';
 import type { POSCategory } from '@/components/pos/usePOSKeyboardAndScan';
 
@@ -72,6 +78,41 @@ export function POSToolbar({
   onOpenShortcuts,
 }: POSToolbarProps) {
   const { language, t } = useI18n();
+  const { addToast } = useToast();
+  const btStatus = useBluetoothPrinterStore((s) => s.status);
+  const btPrinter = useBluetoothPrinterStore((s) => s.connectedPrinter);
+  const btConnect = useBluetoothPrinterStore((s) => s.connect);
+  const btDisconnect = useBluetoothPrinterStore((s) => s.disconnect);
+  const btSyncStatus = useBluetoothPrinterStore((s) => s.syncConnectionStatus);
+  const [btSupported, setBtSupported] = useState(false);
+
+  useEffect(() => {
+    const ok = isWebBluetoothSupported();
+    setBtSupported(ok);
+    if (ok) {
+      btSyncStatus();
+    }
+  }, [btSyncStatus]);
+
+  const handleBluetoothQuickToggle = async () => {
+    if (btStatus === 'connected') {
+      btDisconnect();
+      addToast(
+        t('Bluetooth printer disconnected', 'Bluetooth ပရင်တာ ချိတ်ဆက်မှု ဖြုတ်ပြီးပါပြီ'),
+        'info'
+      );
+      return;
+    }
+    const res = await btConnect();
+    if (res.ok) {
+      addToast(
+        t('Bluetooth printer connected', 'Bluetooth ပရင်တာ ချိတ်ဆက်ပြီးပါပြီ'),
+        'success'
+      );
+    } else if (!res.cancelled && res.error) {
+      addToast(res.error, 'error');
+    }
+  };
 
   return (
     <>
@@ -179,6 +220,28 @@ export function POSToolbar({
           >
             <Camera size={14} strokeWidth={1.75} />
           </button>
+          {btSupported && (
+            <button
+              type="button"
+              className={`btn btn-sm ${btStatus === 'connected' ? 'btn-secondary' : 'btn-ghost'}`}
+              onClick={handleBluetoothQuickToggle}
+              disabled={btStatus === 'connecting' || btStatus === 'printing'}
+              title={
+                btStatus === 'connected' && btPrinter
+                  ? `${t('Bluetooth Printer Connected (Click to Disconnect)', 'Bluetooth ပရင်တာချိတ်ဆက်ထားသည် (ဖြုတ်ရန်နှိပ်ပါ)')}: ${btPrinter.name}`
+                  : t('Connect Bluetooth Thermal Printer', 'Bluetooth အပူပရင်တာ ချိတ်ဆက်ရန်')
+              }
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 8px' }}
+            >
+              {btStatus === 'connecting' || btStatus === 'printing' ? (
+                <Loader2 size={14} strokeWidth={2} className="spin" />
+              ) : btStatus === 'connected' ? (
+                <BluetoothConnected size={14} strokeWidth={1.75} style={{ color: 'var(--success)' }} />
+              ) : (
+                <Bluetooth size={14} strokeWidth={1.75} />
+              )}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-ghost btn-sm"

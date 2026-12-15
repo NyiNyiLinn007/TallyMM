@@ -3,9 +3,17 @@
 import React, { useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useBluetoothPrinterStore } from '@/store/bluetoothPrinterStore';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
-import { printElementById, type PrintPaperSize } from '@/lib/print';
+import {
+  getSavedThermalPaperSize,
+  printElementById,
+  saveThermalPaperSize,
+  type ThermalReceiptPaperSize,
+} from '@/lib/print';
+import { buildDebtRepaymentThermalBlocks } from '@/lib/thermalDocuments';
 import { Printer, X, CheckCircle2 } from '@/components/ui/Icons';
+import { BluetoothPrintButton } from '@/components/ui/BluetoothPrintButton';
 
 export interface DebtRepaymentReceiptData {
   paymentId: string;
@@ -33,7 +41,14 @@ export function DebtRepaymentReceiptModal({
   const { t } = useI18n();
   const { businessName, businessNameMm, address, phone, logo, receiptFooter } =
     useSettingsStore();
-  const [paperSize, setPaperSize] = useState<PrintPaperSize>('80mm');
+  const [paperSize, setPaperSize] = useState<ThermalReceiptPaperSize>(() => getSavedThermalPaperSize());
+  const setBtPaperWidth = useBluetoothPrinterStore((s) => s.setPaperWidth);
+
+  const handleSelectPaperSize = (size: ThermalReceiptPaperSize) => {
+    setPaperSize(size);
+    saveThermalPaperSize(size);
+    setBtPaperWidth(size);
+  };
 
   if (!data) return null;
 
@@ -83,14 +98,14 @@ export function DebtRepaymentReceiptModal({
             <button
               type="button"
               className={`btn btn-sm ${paperSize === '80mm' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setPaperSize('80mm')}
+              onClick={() => handleSelectPaperSize('80mm')}
             >
               80mm Thermal
             </button>
             <button
               type="button"
               className={`btn btn-sm ${paperSize === '58mm' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setPaperSize('58mm')}
+              onClick={() => handleSelectPaperSize('58mm')}
             >
               58mm Thermal
             </button>
@@ -214,10 +229,21 @@ export function DebtRepaymentReceiptModal({
           </div>
         </div>
 
-        <div className="modal-footer">
+        <div className="modal-footer" style={{ flexWrap: 'wrap', gap: 'var(--space-xs)' }}>
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             {t('Close', 'ပိတ်ရန်')}
           </button>
+          <BluetoothPrintButton
+            paperWidth={paperSize}
+            openCashDrawerOverride={false}
+            buildBlocks={() =>
+              buildDebtRepaymentThermalBlocks(
+                data,
+                { businessName, businessNameMm, address, phone, logo, receiptFooter },
+                { methodLabel }
+              )
+            }
+          />
           <button
             type="button"
             className="btn btn-primary"

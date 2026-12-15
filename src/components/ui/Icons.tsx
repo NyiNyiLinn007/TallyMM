@@ -87,6 +87,10 @@ import {
   Palette,
   MessageSquare,
   Send,
+  Bluetooth,
+  BluetoothConnected,
+  BluetoothOff,
+  Scissors,
 } from 'lucide-react';
 
 export {
@@ -174,6 +178,10 @@ export {
   Palette,
   MessageSquare,
   Send,
+  Bluetooth,
+  BluetoothConnected,
+  BluetoothOff,
+  Scissors,
 };
 
 export function NavIcon({

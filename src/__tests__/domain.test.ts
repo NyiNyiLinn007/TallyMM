@@ -60,6 +60,21 @@ import {
 } from '@/lib/permissions';
 import { buildPrintDocumentHtml, escapePrintHtml } from '@/lib/print';
 import {
+  buildEscPosJobSegments,
+  encodeEscPosRasterBand,
+  getBluetoothSpeedProfile,
+  getPaperDotsWidth,
+  isWebBluetoothSupported,
+  rgbaToMonochromeRaster,
+  splitBytesIntoChunks,
+} from '@/lib/bluetoothPrinter';
+import {
+  buildDebtRepaymentThermalBlocks,
+  buildPrinterTestThermalBlocks,
+  buildSaleReceiptThermalBlocks,
+  buildShiftReportThermalBlocks,
+} from '@/lib/thermalDocuments';
+import {
   createHidWedgeBuffer,
   expandBarcodeLookupCandidates,
   normalizeScannedBarcode,
@@ -2152,5 +2167,187 @@ describe('Audit v2 Critical & High Regressions', () => {
       }).success,
       true
     );
+  });
+
+  it('encodes ESC/POS monochrome raster bands, BLE chunks, and bilingual thermal documents accurately', () => {
+    // 203-DPI paper dot widths & Node SSR safety
+    assert.equal(getPaperDotsWidth('58mm'), 384);
+    assert.equal(getPaperDotsWidth('80mm'), 576);
+    assert.equal(isWebBluetoothSupported(), false);
+    assert.equal(getBluetoothSpeedProfile('safe').chunkSize, 20);
+    assert.equal(getBluetoothSpeedProfile('balanced').chunkSize, 100);
+    assert.equal(getBluetoothSpeedProfile('fast').chunkSize, 180);
+
+    // RGBA -> 1-bit MSB-first monochrome raster with alpha compositing onto white
+    // 8x2 pixels:
+    // Row 0: [Black, White, Black, TransparentBlack(=White), DarkGray(100), LightGray(220), Black, White] -> 10101010 = 0xAA
+    // Row 1: All black -> 0xFF
+    const rgba = new Uint8ClampedArray([
+      // Row 0
+      0, 0, 0, 255,       // bit 7 = 1
+      255, 255, 255, 255, // bit 6 = 0
+      10, 10, 10, 255,    // bit 5 = 1
+      0, 0, 0, 0,         // transparent -> white -> bit 4 = 0
+      100, 100, 100, 255, // < 165 -> bit 3 = 1
+      220, 220, 220, 255, // >= 165 -> bit 2 = 0
+      20, 20, 20, 255,    // bit 1 = 1
+      255, 255, 255, 255, // bit 0 = 0
+      // Row 1 (8 black pixels)
+      0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255,
+      0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255,
+    ]);
+    const raster = rgbaToMonochromeRaster(rgba, 8, 2, 165);
+    assert.equal(raster.bytesPerRow, 1);
+    assert.equal(raster.height, 2);
+    assert.equal(raster.data[0], 0xaa);
+    assert.equal(raster.data[1], 0xff);
+
+    // Single GS v 0 band header check: 1D 76 30 00 xL xH yL yH d...
+    const band = encodeEscPosRasterBand(raster.data, 1, 2);
+    assert.deepEqual(Array.from(band), [0x1d, 0x76, 0x30, 0x00, 1, 0, 2, 0, 0xaa, 0xff]);
+
+    // Multi-band job splitting (50 rows at bandHeight=24 => 3 strips: 24, 24, 2) + init + footer (feed + cut + drawer)
+    const tallRaster = {
+      width: 384,
+      height: 50,
+      bytesPerRow: 48,
+      data: new Uint8Array(48 * 50),
+    };
+    const segments = buildEscPosJobSegments(tallRaster, {
+      bandHeight: 24,
+      feedLines: 4,
+      autoCut: true,
+      openCashDrawer: true,
+    });
+    // 1 init + 3 raster strips + 1 footer = 5 segments
+    assert.equal(segments.length, 5);
+    assert.deepEqual(Array.from(segments[0]), [0x1b, 0x40, 0x1b, 0x61, 0x01]);
+    assert.equal(segments[1][6], 24); // yL of band 1
+    assert.equal(segments[2][6], 24); // yL of band 2
+    assert.equal(segments[3][6], 2);  // yL of band 3
+    assert.deepEqual(
+      Array.from(segments[4]),
+      [0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0x00, 0x1b, 0x70, 0x00, 0x19, 0xfa]
+    );
+
+    // BLE chunk splitting enforces minimum 20-byte floor
+    const payload = new Uint8Array(55);
+    const chunks20 = splitBytesIntoChunks(payload, 10); // clamped up to 20
+    assert.deepEqual(chunks20.map((c) => c.byteLength), [20, 20, 15]);
+
+    // Structured thermal document builders (Sale, Shift, Debt Repayment, Test Print)
+    const saleBlocks = buildSaleReceiptThermalBlocks(
+      {
+        invoiceNumber: 'INV-20261215-0001',
+        createdAt: '2026-12-15T10:00:00.000Z',
+        cashierName: 'Aung Aung',
+        customerName: 'Daw Mya',
+        items: [{ name: 'ပေါ်ဆန်းမွှေး ၁ ပြည်', quantity: 2, unitPrice: 6000, total: 12000, unit: 'pyi' }],
+        status: 'COMPLETED',
+        subtotal: 12000,
+        discountAmount: 0,
+        taxAmount: 0,
+        totalAmount: 12000,
+        paymentMethod: 'SPLIT',
+        paidAmount: 12000,
+        changeAmount: 0,
+        payments: [
+          { method: 'CASH', amount: 7000 },
+          { method: 'MOBILE_BANKING', amount: 5000, reference: 'KBZ-991' },
+        ],
+      },
+      { businessName: 'TallyMM Mart', businessNameMm: 'တော်လီအမ်အမ်', phone: '09-123456' },
+      {
+        offlineBadge: 'Offline',
+        invoiceNumber: 'Invoice',
+        date: 'Date',
+        cashier: 'Cashier',
+        customer: 'Customer',
+        voidedBanner: 'VOIDED',
+        refundedBanner: 'REFUNDED',
+        partiallyRefundedBanner: 'PARTIALLY REFUNDED',
+        refundedLabel: 'Refunded',
+        subtotal: 'Subtotal',
+        discount: 'Discount',
+        tax: 'Tax',
+        refundedAmount: 'Refunded',
+        netTotal: 'NET TOTAL',
+        total: 'TOTAL',
+        paymentMethod: 'Payment',
+        paidAmount: 'Paid',
+        creditDue: 'Due',
+        changeAmount: 'Change',
+        pointsRedeemed: 'Redeemed',
+        pointsEarned: 'Earned',
+        methodLabels: { CASH: 'Cash', MOBILE_BANKING: 'KBZPay', SPLIT: 'Split' },
+      }
+    );
+    assert.ok(saleBlocks.some((b) => b.type === 'text' && b.text === 'ပေါ်ဆန်းမွှေး ၁ ပြည်'));
+    assert.ok(saleBlocks.some((b) => b.type === 'kv' && b.left.includes('KBZ-991')));
+
+    const shiftBlocks = buildShiftReportThermalBlocks(
+      {
+        status: 'CLOSED',
+        user: { name: 'Mg Mg' },
+        openedAt: '2026-12-15T02:00:00.000Z',
+        closedAt: '2026-12-15T10:00:00.000Z',
+        openingCash: 50000,
+        expectedCash: 150000,
+        actualCash: 150000,
+        variance: 0,
+        notes: 'All good',
+        summary: { cashSales: 100000, paidIn: 0, paidOut: 0, refunds: 0, movementCount: 12 },
+      },
+      { businessName: 'TallyMM Mart' },
+      {
+        zReportTitle: 'SHIFT Z-REPORT (CLOSED)',
+        xReportTitle: 'SHIFT X-REPORT (OPEN)',
+        cashier: 'Cashier',
+        opened: 'Opened',
+        closed: 'Closed',
+        active: 'Active',
+        transactions: 'Txns',
+        openingCash: 'Opening',
+        cashSales: 'Cash Sales',
+        paidIn: 'Paid In',
+        paidOut: 'Paid Out',
+        refunds: 'Refunds',
+        expectedCash: 'Expected',
+        actualCash: 'Actual',
+        variance: 'Variance',
+        balanced: 'Balanced',
+        notes: 'Notes',
+        signature: 'Signature',
+      }
+    );
+    assert.ok(shiftBlocks.some((b) => b.type === 'banner' && b.text.includes('Z-REPORT')));
+
+    const repayBlocks = buildDebtRepaymentThermalBlocks(
+      {
+        paymentId: 'pay_12345678',
+        customerName: 'U Hla',
+        customerPhone: '09-555555',
+        previousBalance: 50000,
+        paidAmount: 20000,
+        newCreditBalance: 30000,
+        method: 'CASH',
+        reference: null,
+        notes: null,
+        receivedBy: 'Admin',
+        paidAt: '2026-12-15T10:00:00.000Z',
+      },
+      { businessName: 'TallyMM Mart' },
+      { methodLabel: 'Cash' }
+    );
+    assert.ok(repayBlocks.some((b) => b.type === 'banner' && b.text === 'DEBT REPAYMENT RECEIPT'));
+
+    const testBlocks = buildPrinterTestThermalBlocks({
+      shopName: 'TallyMM',
+      printerName: 'XP-58IIH',
+      paperWidth: '58mm',
+      timestamp: '15 Dec 2026',
+    });
+    assert.ok(testBlocks.some((b) => b.type === 'kv' && b.right === 'XP-58IIH'));
+    assert.ok(testBlocks.some((b) => b.type === 'kv' && b.left.includes('မင်္ဂလာပါ')));
   });
 });

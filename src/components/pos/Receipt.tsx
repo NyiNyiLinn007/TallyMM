@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatCurrency, formatDateTime, formatQuantity } from '@/lib/utils';
 import {
   getSavedThermalPaperSize,
@@ -8,9 +8,13 @@ import {
   saveThermalPaperSize,
   type ThermalReceiptPaperSize,
 } from '@/lib/print';
+import { buildSaleReceiptThermalBlocks } from '@/lib/thermalDocuments';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useBluetoothPrinterStore } from '@/store/bluetoothPrinterStore';
+import { useToast } from '@/contexts/ToastContext';
 import { useI18n } from '@/lib/i18n';
 import { Printer, WifiOff, Plus } from '@/components/ui/Icons';
+import { BluetoothPrintButton } from '@/components/ui/BluetoothPrintButton';
 
 export interface ReceiptData {
   invoiceNumber: string;
@@ -49,16 +53,21 @@ interface ReceiptProps {
   data: ReceiptData;
   onNewSale: () => void;
   closeLabel?: string;
+  autoPrintOnMount?: boolean;
 }
 
-export default function Receipt({ data, onNewSale, closeLabel }: ReceiptProps) {
+export default function Receipt({ data, onNewSale, closeLabel, autoPrintOnMount = false }: ReceiptProps) {
   const { businessName, businessNameMm, address, phone, logo, receiptFooter } = useSettingsStore();
   const { t } = useI18n();
+  const { addToast } = useToast();
   const [paperSize, setPaperSize] = useState<ThermalReceiptPaperSize>(() => getSavedThermalPaperSize());
+  const setBtPaperWidth = useBluetoothPrinterStore((s) => s.setPaperWidth);
+  const autoPrintedInvoiceRef = useRef<string | null>(null);
 
   const handleSelectPaperSize = (size: ThermalReceiptPaperSize) => {
     setPaperSize(size);
     saveThermalPaperSize(size);
+    setBtPaperWidth(size);
   };
 
   const handlePrint = () => {
@@ -69,7 +78,7 @@ export default function Receipt({ data, onNewSale, closeLabel }: ReceiptProps) {
     });
   };
 
-  const getMethodLabel = (method: string) => {
+  const getMethodLabel = useCallback((method: string) => {
     switch (method) {
       case 'CASH': return t('cash');
       case 'CARD': return t('card');
@@ -78,7 +87,74 @@ export default function Receipt({ data, onNewSale, closeLabel }: ReceiptProps) {
       case 'SPLIT': return t('Split Payment', 'ပေါင်းစပ်ပေးချေမှု');
       default: return method;
     }
-  };
+  }, [t]);
+
+  const buildBluetoothBlocks = useCallback(
+    () =>
+      buildSaleReceiptThermalBlocks(
+        data,
+        { businessName, businessNameMm, address, phone, logo, receiptFooter },
+        {
+          offlineBadge: t('Offline Receipt (Pending Sync)', 'အော့ဖ်လိုင်းဘောင်ချာ'),
+          invoiceNumber: t('invoiceNumber'),
+          date: t('date'),
+          cashier: t('cashier'),
+          customer: t('Customer', 'ဖောက်သည်'),
+          voidedBanner: t('VOIDED RECEIPT', 'ပယ်ဖျက်ထားသော ဘောင်ချာ'),
+          refundedBanner: t('REFUNDED RECEIPT', 'ပြန်အမ်းပြီး ဘောင်ချာ'),
+          partiallyRefundedBanner: t('PARTIALLY REFUNDED', 'တစ်စိတ်တစ်ပိုင်း ပြန်အမ်းပြီး'),
+          refundedLabel: t('Refunded', 'ပြန်အမ်းပြီး'),
+          subtotal: t('subtotal'),
+          discount: t('discount'),
+          tax: t('tax'),
+          refundedAmount: t('Refunded Amount', 'ပြန်အမ်းငွေ'),
+          netTotal: t('NET TOTAL', 'အသားတင်စုစုပေါင်း'),
+          total: t('total').toUpperCase(),
+          paymentMethod: t('paymentMethod'),
+          paidAmount: t('paidAmount'),
+          creditDue: t('Credit Due', 'ကြွေးကျန်'),
+          changeAmount: t('changeAmount'),
+          pointsRedeemed: t('Points Redeemed', 'သုံးခဲ့သောပွိုင့်'),
+          pointsEarned: t('Points Earned', 'ရရှိသောပွိုင့်'),
+          methodLabels: {
+            CASH: getMethodLabel('CASH'),
+            CARD: getMethodLabel('CARD'),
+            MOBILE_BANKING: getMethodLabel('MOBILE_BANKING'),
+            CREDIT: getMethodLabel('CREDIT'),
+            SPLIT: getMethodLabel('SPLIT'),
+          },
+        }
+      ),
+    [address, businessName, businessNameMm, data, getMethodLabel, logo, phone, receiptFooter, t]
+  );
+
+  const isFreshCashSale =
+    autoPrintOnMount &&
+    (!data.status || data.status === 'COMPLETED') &&
+    (data.paymentMethod === 'CASH' ||
+      Boolean(data.payments?.some((leg) => leg.method === 'CASH')));
+
+  // Optional hands-free Direct Bluetooth auto-print right after a fresh POS checkout when already connected
+  useEffect(() => {
+    if (!autoPrintOnMount) return;
+    if (autoPrintedInvoiceRef.current === data.invoiceNumber) return;
+    const btState = useBluetoothPrinterStore.getState();
+    if (!btState.autoPrintAfterSale || btState.status !== 'connected') return;
+
+    autoPrintedInvoiceRef.current = data.invoiceNumber;
+
+    void btState
+      .printBlocks(buildBluetoothBlocks(), {
+        paperWidth: paperSize,
+        openCashDrawerOverride: isFreshCashSale ? undefined : false,
+        allowPromptIfDisconnected: false,
+      })
+      .then((res) => {
+        if (!res.ok && !res.cancelled && res.error) {
+          addToast(res.error, 'error');
+        }
+      });
+  }, [addToast, autoPrintOnMount, buildBluetoothBlocks, data.invoiceNumber, isFreshCashSale, paperSize]);
 
   return (
     <div className="modal-backdrop print-modal-backdrop" onClick={onNewSale}>
@@ -420,7 +496,7 @@ export default function Receipt({ data, onNewSale, closeLabel }: ReceiptProps) {
         {/* Actions */}
         <div
           className="modal-footer no-print"
-          style={{ borderTop: '1px solid var(--border-subtle)' }}
+          style={{ borderTop: '1px solid var(--border-subtle)', flexWrap: 'wrap', gap: 'var(--space-xs)' }}
         >
           <button
             className="btn btn-secondary"
@@ -431,6 +507,11 @@ export default function Receipt({ data, onNewSale, closeLabel }: ReceiptProps) {
             <Printer size={15} strokeWidth={1.75} />
             {t('print')} ({paperSize})
           </button>
+          <BluetoothPrintButton
+            buildBlocks={buildBluetoothBlocks}
+            paperWidth={paperSize}
+            openCashDrawerOverride={isFreshCashSale ? undefined : false}
+          />
           <button
             className="btn btn-primary"
             onClick={onNewSale}

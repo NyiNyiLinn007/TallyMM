@@ -12,6 +12,7 @@ import { BusinessProfileSection } from '@/components/settings/BusinessProfileSec
 import { TaxAndLoyaltySection } from '@/components/settings/TaxAndLoyaltySection';
 import { MobileBankingQrSection } from '@/components/settings/MobileBankingQrSection';
 import { ReceiptSettingsSection } from '@/components/settings/ReceiptSettingsSection';
+import { BluetoothPrinterSection } from '@/components/settings/BluetoothPrinterSection';
 import {
   AppearanceSettingsSection,
   AboutSettingsSection,
@@ -127,6 +128,8 @@ export function SettingsClient({
             canEditSettings={canEditSettings}
           />
         </fieldset>
+
+        <BluetoothPrinterSection />
 
         <AppearanceSettingsSection />
 
