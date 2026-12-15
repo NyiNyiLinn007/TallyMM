@@ -5,6 +5,7 @@ import '@/app/globals.css';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { GlobalLoadingBar } from '@/components/ui/GlobalLoadingBar';
+import { Analytics } from '@vercel/analytics/next';
 
 function resolveMetadataBase(): URL {
   const raw = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || 'https://tallymm.shop';
@@ -97,6 +98,7 @@ export default async function RootLayout({
             {children}
           </ThemeProvider>
         </ToastProvider>
+        <Analytics />
       </body>
     </html>
   );

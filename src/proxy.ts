@@ -40,6 +40,6 @@ export default auth((req) => {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|favicon.png|logo.png|logo.svg|logo-wordmark-light.svg|logo-wordmark-dark.svg|icon-192.png|icon-512.png|og-image.png|manifest.json|robots.txt|sitemap.xml|opengraph-image|api/auth(?:/|$)).*)',
+    '/((?!_next/static|_next/image|_vercel|favicon.ico|favicon.png|logo.png|logo.svg|logo-wordmark-light.svg|logo-wordmark-dark.svg|icon-192.png|icon-512.png|og-image.png|manifest.json|robots.txt|sitemap.xml|opengraph-image|api/auth(?:/|$)).*)',
   ],
 };
