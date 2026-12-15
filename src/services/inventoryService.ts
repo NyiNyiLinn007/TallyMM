@@ -91,6 +91,12 @@ export async function createStockMovement(input: InventoryMovementInput, user: A
     if (!product) {
       throw new ApiError('Product not found', 404);
     }
+    if (!product.isActive) {
+      throw new ApiError(
+        `Cannot adjust stock on inactive product '${product.name}'. Reactivate it first.`,
+        400
+      );
+    }
 
     if (!isFractionalUnit(product.unit) && !Number.isInteger(quantity)) {
       throw new ApiError(
@@ -204,36 +210,45 @@ export async function getCategoryById(id: string, user: AuthUser) {
 }
 
 export async function updateCategory(id: string, input: UpdateCategoryInput, user: AuthUser) {
-  const target = await prisma.category.findFirst({
-    where: { id, storeId: user.storeId },
-    select: { id: true, isActive: true },
-  });
-  if (!target) {
-    throw new ApiError('Category not found', 404);
-  }
-
-  if (
-    input.isActive === false &&
-    target.isActive === true &&
-    !user.store.isOwner &&
-    !user.store.permissions.modules.categories.delete
-  ) {
-    throw new ApiError('Insufficient permissions to deactivate categories', 403);
-  }
-
-  if (input.slug) {
-    const existing = await prisma.category.findFirst({
-      where: { storeId: user.storeId, slug: input.slug, id: { not: id } },
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "Category" WHERE "id" = ${id} AND "storeId" = ${user.storeId} FOR UPDATE`;
+    const target = await tx.category.findFirst({
+      where: { id, storeId: user.storeId },
+      select: { id: true, isActive: true },
     });
-    if (existing) {
-      throw new ApiError('A category with this slug already exists', 409);
+    if (!target) {
+      throw new ApiError('Category not found', 404);
     }
-  }
 
-  return prisma.category.update({
-    where: { id: target.id },
-    data: input,
-    include: { _count: { select: { products: true } } },
+    if (input.isActive === false && target.isActive === true) {
+      if (!user.store.isOwner && !user.store.permissions.modules.categories.delete) {
+        throw new ApiError('Insufficient permissions to deactivate categories', 403);
+      }
+      const activeProductCount = await tx.product.count({
+        where: { storeId: user.storeId, categoryId: target.id, isActive: true },
+      });
+      if (activeProductCount > 0) {
+        throw new ApiError(
+          `Cannot deactivate category: ${activeProductCount} active product(s) are using this category. Reassign or deactivate them first.`,
+          409
+        );
+      }
+    }
+
+    if (input.slug) {
+      const existing = await tx.category.findFirst({
+        where: { storeId: user.storeId, slug: input.slug, id: { not: id } },
+      });
+      if (existing) {
+        throw new ApiError('A category with this slug already exists', 409);
+      }
+    }
+
+    return tx.category.update({
+      where: { id: target.id },
+      data: input,
+      include: { _count: { select: { products: true } } },
+    });
   });
 }
 

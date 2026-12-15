@@ -148,6 +148,8 @@ export const createSaleSchema = z.object({
   skipAutoPromotions: z.boolean().optional().default(false),
   quotationId: z.string().max(100).optional().nullable(),
   expectedStoreId: z.string().min(1).max(100).optional().nullable(),
+  expectedShiftId: z.string().trim().min(1).max(64).optional().nullable(),
+  allowCurrentShiftReconcile: z.boolean().optional().default(false),
   expectedTotalAmount: moneySchema.optional(),
   offlineSoldAt: dateStringSchema.optional().nullable(),
   clientSaleId: z.string().uuid('Invalid idempotency key').optional(),
@@ -166,6 +168,7 @@ export const updateSaleStatusSchema = z.object({
   status: z.enum(['REFUNDED', 'VOIDED', 'PARTIALLY_REFUNDED']),
   reason: z.string().trim().min(1, 'Reason is required for refund/void').max(500),
   refundMethod: z.enum(['ORIGINAL', 'CASH', 'MOBILE_BANKING', 'CARD']).optional().default('ORIGINAL'),
+  shiftId: z.string().trim().min(1).max(64).optional().nullable(),
   items: z
     .array(refundItemInputSchema)
     .max(500, 'Cannot exceed 500 items per refund')

@@ -23,6 +23,8 @@ interface POSQueueModalsProps {
   onCloseFailed: () => void;
   failedSales: FailedQueuedSale[];
   onRetryFailedSale: (clientSaleId: string) => void;
+  onAcceptUpdatedTotal?: (clientSaleId: string) => void;
+  onReconcileOfflineShift?: (clientSaleId: string) => void;
   onDiscardFailedSale: (clientSaleId: string) => void;
 }
 
@@ -43,6 +45,8 @@ export function POSQueueModals({
   onCloseFailed,
   failedSales,
   onRetryFailedSale,
+  onAcceptUpdatedTotal,
+  onReconcileOfflineShift,
   onDiscardFailedSale,
 }: POSQueueModalsProps) {
   const { t } = useI18n();
@@ -295,14 +299,42 @@ export function POSQueueModals({
                     >
                       {sale.errorMessage}
                     </div>
-                    <div className="flex gap-xs">
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => onRetryFailedSale(sale.clientSaleId)}
-                      >
-                        {t('Retry Sync', 'ထပ်မံစာရင်းသွင်းရန်')}
-                      </button>
+                    <div className="flex gap-xs" style={{ flexWrap: 'wrap' }}>
+                      {sale.errorCode === 'ORDER_TOTAL_CHANGED' &&
+                      typeof sale.suggestedTotal === 'number' &&
+                      onAcceptUpdatedTotal ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => onAcceptUpdatedTotal(sale.clientSaleId)}
+                        >
+                          {t(
+                            `Accept New Total (${formatCurrency(sale.suggestedTotal)}) & Sync`,
+                            `စျေးနှုန်းအသစ် (${formatCurrency(sale.suggestedTotal)}) ဖြင့် စာရင်းသွင်းရန်`
+                          )}
+                        </button>
+                      ) : sale.errorCode === 'OFFLINE_SHIFT_CLOSED' &&
+                        sale.canReconcileShift &&
+                        onReconcileOfflineShift ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => onReconcileOfflineShift(sale.clientSaleId)}
+                        >
+                          {t(
+                            'Record in Current Shift & Sync',
+                            'လက်ရှိအလှည့်ထဲ ပေါင်းသွင်းရန်'
+                          )}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => onRetryFailedSale(sale.clientSaleId)}
+                        >
+                          {t('Retry Sync', 'ထပ်မံစာရင်းသွင်းရန်')}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"

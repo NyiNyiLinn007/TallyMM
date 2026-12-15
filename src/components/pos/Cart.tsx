@@ -98,6 +98,7 @@ export default function Cart({
         productId: item.productId,
         categoryId: item.categoryId,
         quantity: item.quantity,
+        unitFactor: item.unitFactor ?? 1,
         unitPrice: item.unitPrice,
         lineTotal: Math.max(0, lineGross - lineDisc),
       };

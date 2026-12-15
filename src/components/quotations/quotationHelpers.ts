@@ -38,6 +38,7 @@ export interface QuotationCartBuildResult {
   brokenUnits: string[];
   insufficientStock: string[];
   matchedCustomer: CustomerOption | null;
+  effectiveCartDiscount: number;
 }
 
 export function defaultValidDate(): string {
@@ -64,8 +65,16 @@ export function buildPosCartFromQuotation(
   const insufficientStock: string[] = [];
   const remainingBaseByProduct = new Map<string, number>();
 
+  let origQuoteNetSubtotal = 0;
+  let loadedNetSubtotal = 0;
+
   for (let idx = 0; idx < (quote.items ?? []).length; idx++) {
     const item = quote.items![idx];
+    const itemNet = Math.max(
+      0,
+      Math.round(item.unitPrice * item.quantity) - Math.round(item.discount || 0)
+    );
+    origQuoteNetSubtotal += itemNet;
     const prod = products.find((p) => p.id === item.productId);
     if (!prod) {
       skippedInactive.push(item.product?.name || item.productId);
@@ -73,7 +82,7 @@ export function buildPosCartFromQuotation(
     }
     const quotedFactor = item.unitFactor || 1;
     const isAltUnit =
-      Boolean(item.unitName && item.unitName !== prod.unit) || quotedFactor > 1;
+      Boolean(item.unitName && item.unitName !== prod.unit) || Math.abs(quotedFactor - 1) > 1e-6;
     const matchedUnit = item.unitName
       ? prod.productUnits.find(
           (u) =>
@@ -95,6 +104,7 @@ export function buildPosCartFromQuotation(
       continue;
     }
     remainingBaseByProduct.set(prod.id, Math.max(0, availBase - neededBase));
+    loadedNetSubtotal += itemNet;
 
     cartItems.push({
       lineKey: `${prod.id}:${matchedUnit?.id ?? 'base'}:q${idx}`,
@@ -123,11 +133,18 @@ export function buildPosCartFromQuotation(
     ? customers.find((c) => c.id === quote.customerId) ?? null
     : null;
 
+  const rawDiscount = Math.max(0, Math.round(quote.discountAmount || 0));
+  const effectiveCartDiscount =
+    origQuoteNetSubtotal > 0
+      ? Math.round(rawDiscount * Math.min(1, loadedNetSubtotal / origQuoteNetSubtotal))
+      : 0;
+
   return {
     cartItems,
     skippedInactive,
     brokenUnits,
     insufficientStock,
     matchedCustomer,
+    effectiveCartDiscount,
   };
 }

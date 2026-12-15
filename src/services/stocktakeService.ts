@@ -101,12 +101,33 @@ export async function createStocktakeSession(input: CreateStocktakeInput, user: 
   );
   const created = await prisma.$transaction(
     async (tx) => {
+      // Serialize stocktake creation per store so overlapping IN_PROGRESS sessions cannot double-adjust stock
+      await tx.$executeRaw`SELECT 1 FROM "Store" WHERE "id" = ${user.storeId} FOR UPDATE`;
+
       if (input.categoryId) {
         const cat = await tx.category.findFirst({
-          where: { id: input.categoryId, storeId: user.storeId },
+          where: { id: input.categoryId, storeId: user.storeId, isActive: true },
           select: { id: true },
         });
-        if (!cat) throw new ApiError('Category not found', 404);
+        if (!cat) throw new ApiError('Category not found or inactive', 404);
+      }
+
+      const activeSessions = await tx.stocktakeSession.findMany({
+        where: { storeId: user.storeId, status: 'IN_PROGRESS' },
+        select: { id: true, sessionNumber: true, categoryId: true },
+      });
+      const overlapping = activeSessions.find(
+        (s) =>
+          s.categoryId === null ||
+          !input.categoryId ||
+          s.categoryId === input.categoryId
+      );
+      if (overlapping) {
+        throw new ApiError(
+          `Stocktake session ${overlapping.sessionNumber} is already in progress for an overlapping scope. Complete or cancel it first.`,
+          409,
+          'STOCKTAKE_OVERLAP'
+        );
       }
 
       const products = await tx.product.findMany({
@@ -183,7 +204,7 @@ export async function updateStocktakeItems(
         where: { id, storeId },
         include: {
           items: {
-            include: { product: { select: { unit: true, name: true } } },
+            include: { product: { select: { unit: true, name: true, stockQuantity: true } } },
           },
         },
       });
@@ -198,7 +219,6 @@ export async function updateStocktakeItems(
         if (!existing) {
           throw new ApiError(`Stocktake item not found: ${patch.itemId}`, 400);
         }
-        const sysQty = roundQuantity(toNumber(existing.systemQty));
         const unitCost = roundMoney(toNumber(existing.unitCost));
         const counted = patch.countedQty === null ? null : roundQuantity(patch.countedQty);
         if (
@@ -211,12 +231,23 @@ export async function updateStocktakeItems(
             400
           );
         }
+        const prevCounted =
+          existing.countedQty === null ? null : roundQuantity(toNumber(existing.countedQty));
+        const countChanged =
+          counted !== null &&
+          (prevCounted === null || Math.abs(counted - prevCounted) > 1e-6);
+        // Snapshot live system stock at the exact moment a physical shelf count is recorded so
+        // sales made between session start and shelf counting are NEVER double-deducted.
+        const sysQty = countChanged
+          ? roundQuantity(toNumber(existing.product.stockQuantity))
+          : roundQuantity(toNumber(existing.systemQty));
         const varianceQty = counted === null ? 0 : roundQuantity(counted - sysQty);
         const varianceValue = counted === null ? 0 : roundMoney(varianceQty * unitCost);
 
         await tx.stocktakeItem.update({
           where: { id: existing.id },
           data: {
+            ...(countChanged && { systemQty: sysQty }),
             countedQty: counted,
             varianceQty,
             varianceValue,
@@ -324,15 +355,17 @@ export async function completeStocktakeSession(
           effectiveCounted = 0;
         }
 
+        const wasUncountedZeroed = item.countedQty === null;
         const snapshotSystemQty = roundQuantity(toNumber(item.systemQty));
         const liveStock = roundQuantity(toNumber(live.stockQuantity));
+        const baselineSystemQty = wasUncountedZeroed ? liveStock : snapshotSystemQty;
         if (!isFractionalUnit(live.unit) && !Number.isInteger(effectiveCounted)) {
           throw new ApiError(
             `Fractional stock count (${effectiveCounted}) is not allowed for unit '${live.unit}' on ${live.name}`,
             400
           );
         }
-        const countDelta = roundQuantity(effectiveCounted - snapshotSystemQty);
+        const countDelta = roundQuantity(effectiveCounted - baselineSystemQty);
         const rawTargetLiveStock = roundQuantity(Math.max(0, liveStock + countDelta));
         const targetLiveStock = !isFractionalUnit(live.unit)
           ? Math.max(0, Math.round(rawTargetLiveStock))
@@ -344,6 +377,7 @@ export async function completeStocktakeSession(
         await tx.stocktakeItem.update({
           where: { id: item.id },
           data: {
+            ...(wasUncountedZeroed && { systemQty: liveStock }),
             countedQty: effectiveCounted,
             unitCost,
             varianceQty: actualAdjustment,

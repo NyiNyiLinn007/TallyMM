@@ -83,7 +83,11 @@ export async function generateCashierPerformanceReport(params: {
       orderBy: { user: { name: 'asc' } },
     }),
     prisma.sale.findMany({
-      where: { storeId, createdAt: { gte: start, lte: end } },
+      where: {
+        storeId,
+        status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] },
+        createdAt: { gte: start, lte: end },
+      },
       select: {
         userId: true,
         status: true,
@@ -92,6 +96,7 @@ export async function generateCashierPerformanceReport(params: {
         totalAmount: true,
         discountAmount: true,
       },
+      orderBy: { createdAt: 'desc' },
       take: MAX_ANALYTICS_ROWS + 1,
     }),
     prisma.saleAdjustment.findMany({
@@ -101,6 +106,7 @@ export async function generateCashierPerformanceReport(params: {
         approverUserId: true,
         sale: { select: { userId: true } },
       },
+      orderBy: { createdAt: 'desc' },
       take: MAX_ANALYTICS_ROWS + 1,
     }),
     prisma.auditLog.findMany({
@@ -110,6 +116,7 @@ export async function generateCashierPerformanceReport(params: {
         createdAt: { gte: start, lte: end },
       },
       select: { userId: true },
+      orderBy: { createdAt: 'desc' },
       take: MAX_ANALYTICS_ROWS + 1,
     }),
     prisma.shift.findMany({
@@ -119,6 +126,7 @@ export async function generateCashierPerformanceReport(params: {
         closedAt: { gte: start, lte: end },
       },
       select: { userId: true, variance: true },
+      orderBy: { closedAt: 'desc' },
       take: MAX_ANALYTICS_ROWS + 1,
     }),
   ]);

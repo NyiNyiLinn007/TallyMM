@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { ApiError, AuthUser } from '@/lib/apiAuth';
+import { hasCapability } from '@/lib/permissions';
 import {
   CreateSupplierInput,
   UpdateSupplierInput,
@@ -117,91 +118,125 @@ export async function createSupplier(storeId: string, input: CreateSupplierInput
 }
 
 export async function updateSupplier(id: string, input: UpdateSupplierInput, user: AuthUser) {
-  const existing = await prisma.supplier.findFirst({
-    where: { id, storeId: user.storeId },
-  });
-  if (!existing) {
-    throw new ApiError('Supplier not found', 404);
-  }
-
-  const isTogglingActive =
-    input.isActive !== undefined && input.isActive !== existing.isActive;
-  if (isTogglingActive) {
-    if (!user.store.isOwner && !user.store.permissions.modules.suppliers.delete) {
-      throw new ApiError('Insufficient permissions to change supplier active status', 403);
+  const canViewCost = hasCapability(
+    user.store.permissions,
+    'viewCostAndProfit',
+    user.store.isOwner
+  );
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE "id" = ${id} AND "storeId" = ${user.storeId} FOR UPDATE`;
+    const existing = await tx.supplier.findFirst({
+      where: { id, storeId: user.storeId },
+    });
+    if (!existing) {
+      throw new ApiError('Supplier not found', 404);
     }
-    if (input.isActive === false) {
-      const outstanding = roundMoney(toNumber(existing.creditBalance));
-      if (outstanding > 0) {
-        throw new ApiError(
-          `Cannot deactivate supplier with outstanding payable balance (${outstanding} K). Settle debt first.`,
-          409
-        );
+
+    const isTogglingActive =
+      input.isActive !== undefined && input.isActive !== existing.isActive;
+    if (isTogglingActive) {
+      if (!user.store.isOwner && !user.store.permissions.modules.suppliers.delete) {
+        throw new ApiError('Insufficient permissions to change supplier active status', 403);
+      }
+      if (input.isActive === false) {
+        const outstanding = roundMoney(toNumber(existing.creditBalance));
+        if (outstanding > 0) {
+          throw new ApiError(
+            `Cannot deactivate supplier with outstanding payable balance (${outstanding} K). Settle debt first.`,
+            409
+          );
+        }
       }
     }
-  }
 
-  const updated = await prisma.supplier.update({
-    where: { id: existing.id },
-    data: {
-      ...(input.name !== undefined && { name: input.name.trim() }),
-      ...(input.contactPerson !== undefined && {
-        contactPerson: input.contactPerson?.trim() || null,
-      }),
-      ...(input.phone !== undefined && { phone: input.phone?.trim() || null }),
-      ...(input.email !== undefined && { email: input.email?.trim() || null }),
-      ...(input.address !== undefined && { address: input.address?.trim() || null }),
-      ...(input.notes !== undefined && { notes: input.notes?.trim() || null }),
-      ...(input.isActive !== undefined && { isActive: input.isActive }),
-    },
+    const saved = await tx.supplier.update({
+      where: { id: existing.id },
+      data: {
+        ...(input.name !== undefined && { name: input.name.trim() }),
+        ...(input.contactPerson !== undefined && {
+          contactPerson: input.contactPerson?.trim() || null,
+        }),
+        ...(input.phone !== undefined && { phone: input.phone?.trim() || null }),
+        ...(input.email !== undefined && { email: input.email?.trim() || null }),
+        ...(input.address !== undefined && { address: input.address?.trim() || null }),
+        ...(input.notes !== undefined && { notes: input.notes?.trim() || null }),
+        ...(input.isActive !== undefined && { isActive: input.isActive }),
+      },
+    });
+
+    if (isTogglingActive) {
+      await logAudit(
+        {
+          storeId: user.storeId,
+          userId: user.id,
+          action: 'SETTINGS_UPDATED',
+          entityType: 'SUPPLIER',
+          entityId: existing.id,
+          summary: `${input.isActive ? 'Restored' : 'Deactivated'} supplier ${saved.name}`,
+          metadata: { supplierName: saved.name, isActive: input.isActive },
+        },
+        tx
+      );
+    }
+
+    return saved;
   });
 
-  if (isTogglingActive) {
-    await logAudit({
-      storeId: user.storeId,
-      userId: user.id,
-      action: 'SETTINGS_UPDATED',
-      entityType: 'SUPPLIER',
-      entityId: existing.id,
-      summary: `${input.isActive ? 'Restored' : 'Deactivated'} supplier ${updated.name}`,
-      metadata: { supplierName: updated.name, isActive: input.isActive },
-    });
-  }
-
-  return serializePrismaData(updated);
+  const serialized = serializePrismaData(updated);
+  return {
+    ...serialized,
+    creditBalance: canViewCost ? serialized.creditBalance : 0,
+  };
 }
 
 export async function deactivateSupplier(id: string, user: AuthUser) {
-  const existing = await prisma.supplier.findFirst({
-    where: { id, storeId: user.storeId },
-  });
-  if (!existing) {
-    throw new ApiError('Supplier not found', 404);
-  }
-  const outstanding = roundMoney(toNumber(existing.creditBalance));
-  if (outstanding > 0) {
-    throw new ApiError(
-      `Cannot deactivate supplier with outstanding payable balance (${outstanding} K). Settle debt first.`,
-      409
+  const canViewCost = hasCapability(
+    user.store.permissions,
+    'viewCostAndProfit',
+    user.store.isOwner
+  );
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE "id" = ${id} AND "storeId" = ${user.storeId} FOR UPDATE`;
+    const existing = await tx.supplier.findFirst({
+      where: { id, storeId: user.storeId },
+    });
+    if (!existing) {
+      throw new ApiError('Supplier not found', 404);
+    }
+    const outstanding = roundMoney(toNumber(existing.creditBalance));
+    if (outstanding > 0) {
+      throw new ApiError(
+        `Cannot deactivate supplier with outstanding payable balance (${outstanding} K). Settle debt first.`,
+        409
+      );
+    }
+
+    const saved = await tx.supplier.update({
+      where: { id: existing.id },
+      data: { isActive: false },
+    });
+
+    await logAudit(
+      {
+        storeId: user.storeId,
+        userId: user.id,
+        action: 'SETTINGS_UPDATED',
+        entityType: 'SUPPLIER',
+        entityId: existing.id,
+        summary: `Deactivated supplier ${existing.name}`,
+        metadata: { supplierName: existing.name, deactivated: true },
+      },
+      tx
     );
-  }
 
-  const updated = await prisma.supplier.update({
-    where: { id: existing.id },
-    data: { isActive: false },
+    return saved;
   });
 
-  await logAudit({
-    storeId: user.storeId,
-    userId: user.id,
-    action: 'SETTINGS_UPDATED',
-    entityType: 'SUPPLIER',
-    entityId: existing.id,
-    summary: `Deactivated supplier ${existing.name}`,
-    metadata: { supplierName: existing.name, deactivated: true },
-  });
-
-  return serializePrismaData(updated);
+  const serialized = serializePrismaData(updated);
+  return {
+    ...serialized,
+    creditBalance: canViewCost ? serialized.creditBalance : 0,
+  };
 }
 
 export async function repaySupplierDebt(
@@ -210,6 +245,9 @@ export async function repaySupplierDebt(
   user: AuthUser
 ) {
   const amount = roundMoney(input.amount);
+  if (amount <= 0) {
+    throw new ApiError('Payment amount must be greater than zero', 400);
+  }
   const cleanRef = input.reference?.trim() || null;
 
   if (input.method !== 'CASH' && !cleanRef) {

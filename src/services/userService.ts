@@ -298,191 +298,201 @@ export async function createStoreUser(input: CreateUserInput, operator: AuthUser
 }
 
 export async function updateStoreUser(id: string, input: UpdateUserInput, operator: AuthUser) {
-  const membership = await prisma.storeMember.findUnique({
-    where: { storeId_userId: { storeId: operator.storeId, userId: id } },
-    include: {
-      user: true,
-      storeRole: true,
-    },
-  });
-  if (!membership) {
-    throw new ApiError('User not found in this store', 404);
-  }
+  const preHashedPassword =
+    input.password && input.password.trim().length > 0
+      ? await bcrypt.hash(input.password, 10)
+      : null;
+  const email = input.email ? input.email.toLowerCase().trim() : undefined;
 
-  const existing = membership.user;
+  const updated = await prisma.$transaction(async (tx) => {
+    // Lock Store row first so user quota, last-owner protection, and membership updates serialize atomically
+    await tx.$executeRaw`SELECT 1 FROM "Store" WHERE "id" = ${operator.storeId} FOR UPDATE`;
 
-  let targetRole = membership.storeRole;
-  if (input.storeRoleId && input.storeRoleId !== membership.storeRoleId) {
-    const found = await prisma.storeRole.findFirst({
-      where: { id: input.storeRoleId, storeId: operator.storeId },
+    const membership = await tx.storeMember.findUnique({
+      where: { storeId_userId: { storeId: operator.storeId, userId: id } },
+      include: {
+        user: true,
+        storeRole: true,
+      },
     });
-    if (!found) {
-      throw new ApiError('Selected store role not found', 400);
+    if (!membership) {
+      throw new ApiError('User not found in this store', 404);
     }
-    targetRole = found;
-  } else if (input.role && !input.storeRoleId) {
-    const desiredKey = mapRoleKeyFromLegacy(input.role);
-    if (desiredKey !== membership.storeRole.systemKey) {
-      const found = await prisma.storeRole.findFirst({
-        where: { storeId: operator.storeId, systemKey: desiredKey },
+
+    const existing = membership.user;
+
+    let targetRole = membership.storeRole;
+    if (input.storeRoleId && input.storeRoleId !== membership.storeRoleId) {
+      const found = await tx.storeRole.findFirst({
+        where: { id: input.storeRoleId, storeId: operator.storeId },
       });
-      if (found) targetRole = found;
-    }
-  }
-
-  const nextIsOwner = targetRole.systemKey === 'OWNER';
-  const nextMemberActive = input.isActive !== undefined ? input.isActive : membership.isActive;
-  const existingPerms = normalizeRolePermissions(membership.storeRole.permissions);
-  const targetPerms = normalizeRolePermissions(targetRole.permissions);
-
-  if ((nextIsOwner || membership.isOwner) && !operator.store.isOwner) {
-    throw new ApiError('Only store owners can modify Owner accounts or roles', 403);
-  }
-
-  if (!operator.store.isOwner) {
-    if (!isPermissionSubset(existingPerms, operator.store.permissions)) {
-      throw new ApiError(
-        'You cannot modify a user whose current role permissions exceed your own',
-        403,
-        'ROLE_PERMISSION_DENIED'
-      );
-    }
-    if (targetRole.id !== membership.storeRoleId) {
-      if (id === operator.id) {
-        throw new ApiError('You cannot change your own role', 403, 'ROLE_PERMISSION_DENIED');
+      if (!found) {
+        throw new ApiError('Selected store role not found', 400);
       }
-      if (!isPermissionSubset(targetPerms, operator.store.permissions)) {
+      targetRole = found;
+    } else if (input.role && !input.storeRoleId) {
+      const desiredKey = mapRoleKeyFromLegacy(input.role);
+      if (desiredKey !== membership.storeRole.systemKey) {
+        const found = await tx.storeRole.findFirst({
+          where: { storeId: operator.storeId, systemKey: desiredKey },
+        });
+        if (found) targetRole = found;
+      }
+    }
+
+    const nextIsOwner = targetRole.systemKey === 'OWNER';
+    const nextMemberActive = input.isActive !== undefined ? input.isActive : membership.isActive;
+    const existingPerms = normalizeRolePermissions(membership.storeRole.permissions);
+    const targetPerms = normalizeRolePermissions(targetRole.permissions);
+
+    if ((nextIsOwner || membership.isOwner) && !operator.store.isOwner) {
+      throw new ApiError('Only store owners can modify Owner accounts or roles', 403);
+    }
+
+    if (!operator.store.isOwner) {
+      if (!isPermissionSubset(existingPerms, operator.store.permissions)) {
         throw new ApiError(
-          'You cannot assign a role with permissions exceeding your own',
+          'You cannot modify a user whose current role permissions exceed your own',
           403,
           'ROLE_PERMISSION_DENIED'
         );
       }
-    }
-  }
-
-  if (id === operator.id) {
-    if (input.isActive === false) {
-      throw new ApiError('You cannot deactivate your own account', 400);
-    }
-    if (membership.isOwner && !nextIsOwner) {
-      throw new ApiError('You cannot remove your own Owner role', 400);
-    }
-  }
-
-  const isProtectedPlatformAdmin = existing.isPlatformAdmin && !operator.isPlatformAdmin;
-  const requestedGlobalCredentialChange =
-    Boolean(input.password && input.password.trim().length > 0) ||
-    (input.email !== undefined && input.email.toLowerCase().trim() !== existing.email) ||
-    (input.name !== undefined && input.name !== existing.name) ||
-    (input.phone !== undefined && (input.phone || null) !== existing.phone);
-  if (isProtectedPlatformAdmin && requestedGlobalCredentialChange) {
-    throw new ApiError(
-      'Platform Administrator account credentials cannot be modified from a store',
-      403
-    );
-  }
-
-  const [allUserMemberships, operatorOwnedStores] = await Promise.all([
-    prisma.storeMember.findMany({
-      where: { userId: id },
-      select: { storeId: true },
-    }),
-    prisma.storeMember.findMany({
-      where: {
-        userId: operator.id,
-        isOwner: true,
-        isActive: true,
-        store: { isActive: true },
-      },
-      select: { storeId: true },
-    }),
-  ]);
-  const operatorOwnedSet = new Set(operatorOwnedStores.map((s) => s.storeId));
-  const hasUnrelatedStore = allUserMemberships.some(
-    (m) => m.storeId !== operator.storeId && !operatorOwnedSet.has(m.storeId)
-  );
-
-  if (hasUnrelatedStore && requestedGlobalCredentialChange) {
-    throw new ApiError(
-      'Shared multi-store user credentials (name, email, phone, password) cannot be modified from an unrelated store',
-      403
-    );
-  }
-
-  const email = input.email ? input.email.toLowerCase().trim() : undefined;
-  if (!hasUnrelatedStore && !isProtectedPlatformAdmin && email && email !== existing.email) {
-    const emailTaken = await prisma.user.findUnique({ where: { email } });
-    if (emailTaken) {
-      throw new ApiError('A user with this email already exists', 409);
-    }
-  }
-
-  const nextLegacyRole = deriveLegacyRole(targetRole.systemKey, nextIsOwner, targetPerms);
-
-  const userUpdateData: Record<string, unknown> = {};
-  if (!hasUnrelatedStore && !isProtectedPlatformAdmin) {
-    if (input.name !== undefined) userUpdateData.name = input.name;
-    if (email !== undefined) userUpdateData.email = email;
-    if (input.phone !== undefined) userUpdateData.phone = input.phone || null;
-    if (input.password && input.password.trim().length > 0) {
-      userUpdateData.password = await bcrypt.hash(input.password, 10);
-    }
-    if (allUserMemberships.length === 1) {
-      userUpdateData.role = nextLegacyRole;
-      if (input.isActive !== undefined) {
-        userUpdateData.isActive = input.isActive;
+      if (targetRole.id !== membership.storeRoleId) {
+        if (id === operator.id) {
+          throw new ApiError('You cannot change your own role', 403, 'ROLE_PERMISSION_DENIED');
+        }
+        if (!isPermissionSubset(targetPerms, operator.store.permissions)) {
+          throw new ApiError(
+            'You cannot assign a role with permissions exceeding your own',
+            403,
+            'ROLE_PERMISSION_DENIED'
+          );
+        }
       }
     }
-  }
-  if (!hasUnrelatedStore && !isProtectedPlatformAdmin && nextMemberActive && !existing.isActive) {
-    userUpdateData.isActive = true;
-  }
 
-  const wasEffectivelyActive = membership.isActive && existing.isActive;
-  const nextUserActive =
-    userUpdateData.isActive !== undefined ? Boolean(userUpdateData.isActive) : existing.isActive;
-  const willBeEffectivelyActive = nextMemberActive && nextUserActive;
+    if (id === operator.id) {
+      if (input.isActive === false) {
+        throw new ApiError('You cannot deactivate your own account', 400);
+      }
+      if (membership.isOwner && !nextIsOwner) {
+        throw new ApiError('You cannot remove your own Owner role', 400);
+      }
+    }
 
-  const roleChanged = targetRole.id !== membership.storeRoleId;
-  const activeChanged =
-    nextMemberActive !== membership.isActive || nextUserActive !== existing.isActive;
-  const demotingOrDeactivatingOwner =
-    membership.isOwner &&
-    membership.isActive &&
-    (!nextIsOwner || !nextMemberActive || !nextUserActive);
+    const isProtectedPlatformAdmin = existing.isPlatformAdmin && !operator.isPlatformAdmin;
+    const requestedGlobalCredentialChange =
+      Boolean(preHashedPassword) ||
+      (email !== undefined && email !== existing.email) ||
+      (input.name !== undefined && input.name !== existing.name) ||
+      (input.phone !== undefined && (input.phone || null) !== existing.phone);
+    if (isProtectedPlatformAdmin && requestedGlobalCredentialChange) {
+      throw new ApiError(
+        'Platform Administrator account credentials cannot be modified from a store',
+        403
+      );
+    }
 
-  const selfCredentialsChanged =
-    id === operator.id &&
-    ((email !== undefined && email !== existing.email) ||
-      Boolean(input.password && input.password.trim().length > 0));
+    const [allUserMemberships, operatorOwnedStores] = await Promise.all([
+      tx.storeMember.findMany({
+        where: { userId: id },
+        select: { storeId: true, isActive: true },
+      }),
+      tx.storeMember.findMany({
+        where: {
+          userId: operator.id,
+          isOwner: true,
+          isActive: true,
+          store: { isActive: true },
+        },
+        select: { storeId: true },
+      }),
+    ]);
+    const operatorOwnedSet = new Set(operatorOwnedStores.map((s) => s.storeId));
+    const hasUnrelatedStore = allUserMemberships.some(
+      (m) => m.storeId !== operator.storeId && !operatorOwnedSet.has(m.storeId)
+    );
 
-  if (
-    roleChanged ||
-    activeChanged ||
-    (email !== undefined && email !== existing.email) ||
-    Boolean(input.password && input.password.trim().length > 0)
-  ) {
-    userUpdateData.sessionVersion = { increment: 1 };
-  }
+    if (hasUnrelatedStore && requestedGlobalCredentialChange) {
+      throw new ApiError(
+        'Shared multi-store user credentials (name, email, phone, password) cannot be modified from an unrelated store',
+        403
+      );
+    }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    let storeLocked = false;
+    if (!hasUnrelatedStore && !isProtectedPlatformAdmin && email && email !== existing.email) {
+      const emailTaken = await tx.user.findUnique({ where: { email } });
+      if (emailTaken) {
+        throw new ApiError('A user with this email already exists', 409);
+      }
+    }
+
+    const nextLegacyRole = deriveLegacyRole(targetRole.systemKey, nextIsOwner, targetPerms);
+
+    const userUpdateData: Record<string, unknown> = {};
+    if (!hasUnrelatedStore && !isProtectedPlatformAdmin) {
+      if (input.name !== undefined) userUpdateData.name = input.name;
+      if (email !== undefined) userUpdateData.email = email;
+      if (input.phone !== undefined) userUpdateData.phone = input.phone || null;
+      if (preHashedPassword) {
+        userUpdateData.password = preHashedPassword;
+      }
+      if (allUserMemberships.length === 1) {
+        userUpdateData.role = nextLegacyRole;
+        if (input.isActive !== undefined) {
+          userUpdateData.isActive = input.isActive;
+        }
+      }
+    }
+    if (!hasUnrelatedStore && !isProtectedPlatformAdmin && nextMemberActive && !existing.isActive) {
+      userUpdateData.isActive = true;
+    }
+    if (!nextMemberActive && !existing.isPlatformAdmin) {
+      const otherActiveMemberships = allUserMemberships.filter(
+        (m) => m.storeId !== operator.storeId && m.isActive
+      ).length;
+      if (otherActiveMemberships === 0) {
+        userUpdateData.isActive = false;
+      }
+    }
+
+    const wasEffectivelyActive = membership.isActive && existing.isActive;
+    const nextUserActive =
+      userUpdateData.isActive !== undefined ? Boolean(userUpdateData.isActive) : existing.isActive;
+    const willBeEffectivelyActive = nextMemberActive && nextUserActive;
+
+    const roleChanged = targetRole.id !== membership.storeRoleId;
+    const activeChanged =
+      nextMemberActive !== membership.isActive || nextUserActive !== existing.isActive;
+    const demotingOrDeactivatingOwner =
+      membership.isOwner &&
+      membership.isActive &&
+      (!nextIsOwner || !nextMemberActive || !nextUserActive);
+
+    const selfCredentialsChanged =
+      id === operator.id &&
+      ((email !== undefined && email !== existing.email) || Boolean(preHashedPassword));
+
+    if (
+      roleChanged ||
+      activeChanged ||
+      (email !== undefined && email !== existing.email) ||
+      Boolean(preHashedPassword)
+    ) {
+      userUpdateData.sessionVersion = { increment: 1 };
+    }
+
     if (!wasEffectivelyActive && willBeEffectivelyActive) {
       await assertStoreQuota({
         storeId: operator.storeId,
         planQuotas: operator.store.planQuotas,
         quota: 'users',
         tx,
-        lockStore: true,
+        lockStore: false,
       });
-      storeLocked = true;
     }
 
     if (demotingOrDeactivatingOwner) {
-      if (!storeLocked) {
-        await tx.$executeRaw`SELECT 1 FROM "Store" WHERE "id" = ${operator.storeId} FOR UPDATE`;
-      }
       const remainingOwners = await tx.storeMember.count({
         where: {
           storeId: operator.storeId,
@@ -546,13 +556,19 @@ export async function updateStoreUser(id: string, input: UpdateUserInput, operat
           newRoleName: targetRole.name,
           oldActive: membership.isActive,
           newActive: updatedMember.isActive,
-          passwordChanged: Boolean(!hasUnrelatedStore && input.password && input.password.trim().length > 0),
+          passwordChanged: Boolean(!hasUnrelatedStore && preHashedPassword),
         },
       },
       tx
     );
 
-    return { updatedUser, updatedMember };
+    return {
+      updatedUser,
+      updatedMember,
+      nextLegacyRole,
+      targetRole,
+      selfCredentialsChanged,
+    };
   });
 
   return {
@@ -560,16 +576,16 @@ export async function updateStoreUser(id: string, input: UpdateUserInput, operat
     memberId: updated.updatedMember.id,
     name: updated.updatedUser.name,
     email: updated.updatedUser.email,
-    role: nextLegacyRole,
-    storeRoleId: targetRole.id,
-    storeRoleName: targetRole.name,
-    storeRoleSystemKey: targetRole.systemKey,
+    role: updated.nextLegacyRole,
+    storeRoleId: updated.targetRole.id,
+    storeRoleName: updated.targetRole.name,
+    storeRoleSystemKey: updated.targetRole.systemKey,
     isOwner: updated.updatedMember.isOwner,
     phone: updated.updatedUser.phone,
     isActive: updated.updatedMember.isActive && updated.updatedUser.isActive,
     createdAt: updated.updatedUser.createdAt,
     updatedAt: updated.updatedUser.updatedAt,
-    ...(selfCredentialsChanged ? { reauthRequired: true } : {}),
+    ...(updated.selfCredentialsChanged ? { reauthRequired: true } : {}),
   };
 }
 

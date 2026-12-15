@@ -112,8 +112,9 @@ export function PurchaseFormModal({
         : roundMoney(Math.min(totalAmount, Math.max(0, parseFloat(paidAmountStr) || 0)));
   const dueAmount = roundMoney(Math.max(0, totalAmount - effectivePaid));
   const canDeductFromCashDrawer =
-    (paymentMethod === 'CASH' && (!canViewCost || effectivePaid > 0)) ||
-    (paymentMethod === 'CREDIT' && canViewCost && effectivePaid > 0);
+    canViewCost &&
+    ((paymentMethod === 'CASH' && effectivePaid > 0) ||
+      (paymentMethod === 'CREDIT' && effectivePaid > 0));
 
   function handleSelectProduct(idx: number, productId: string) {
     const product = products.find((p) => p.id === productId);

@@ -87,7 +87,8 @@ export async function generateInventoryAnalytics(params: {
   const velocityStart = getMyanmarDaysAgoDate(velocityDays);
   const earliestStart = deadStart < velocityStart ? deadStart : velocityStart;
 
-  const [products, recentSaleItems] = await Promise.all([
+  const now = new Date();
+  const [products, recentSaleItems, recentRestocks] = await Promise.all([
     prisma.product.findMany({
       where: { storeId, isActive: true },
       include: {
@@ -111,7 +112,17 @@ export async function generateInventoryAnalytics(params: {
         sale: { select: { createdAt: true } },
       },
     }),
+    prisma.stockMovement.findMany({
+      where: {
+        storeId,
+        type: 'IN',
+        createdAt: { gte: deadStart },
+      },
+      select: { productId: true },
+      distinct: ['productId'],
+    }),
   ]);
+  const recentlyRestockedIds = new Set(recentRestocks.map((m) => m.productId));
 
   const soldInDeadWindow = new Map<string, number>();
   const soldInVelocityWindow = new Map<string, number>();
@@ -169,8 +180,13 @@ export async function generateInventoryAnalytics(params: {
     catMap.set(product.categoryId, existingCat);
 
     const deadSold = soldInDeadWindow.get(product.id) ?? 0;
-    // Exclude brand-new products created within the dead-stock lookback window
-    if (stock > 0 && deadSold <= 0 && product.createdAt <= deadStart) {
+    // Exclude brand-new products and recently restocked products within the dead-stock lookback window
+    if (
+      stock > 0 &&
+      deadSold <= 0 &&
+      product.createdAt <= deadStart &&
+      !recentlyRestockedIds.has(product.id)
+    ) {
       deadStock.push({
         productId: product.id,
         name: product.name,
@@ -186,7 +202,12 @@ export async function generateInventoryAnalytics(params: {
     }
 
     const velSold = soldInVelocityWindow.get(product.id) ?? 0;
-    const avgDaily = velSold / velocityDays;
+    const productAgeDays = Math.max(
+      1,
+      Math.ceil((now.getTime() - product.createdAt.getTime()) / 86_400_000)
+    );
+    const effectiveVelocityDays = Math.min(velocityDays, productAgeDays);
+    const avgDaily = velSold / effectiveVelocityDays;
     const daysLeft = avgDaily > 0 ? Math.round((stock / avgDaily) * 10) / 10 : null;
     const needsReorder =
       stock <= threshold || (daysLeft !== null && daysLeft <= leadDays);

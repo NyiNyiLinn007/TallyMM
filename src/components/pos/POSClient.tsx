@@ -94,6 +94,7 @@ export default function POSClient({
     activePromotions,
     isOnline,
     hasOpenShift,
+    activeShiftId,
     refreshActivePromotions,
     handleRunQueueSync,
     commitSaleLocally,
@@ -119,6 +120,10 @@ export default function POSClient({
   const isSyncing = useOfflineQueueStore((s) => s.isSyncing);
   const removeQueuedSale = useOfflineQueueStore((s) => s.removeQueuedSale);
   const retryFailedSale = useOfflineQueueStore((s) => s.retryFailedSale);
+  const acceptUpdatedTotalAndRetry = useOfflineQueueStore((s) => s.acceptUpdatedTotalAndRetry);
+  const reconcileOfflineShiftAndRetry = useOfflineQueueStore(
+    (s) => s.reconcileOfflineShiftAndRetry
+  );
   const discardFailedSale = useOfflineQueueStore((s) => s.discardFailedSale);
 
   const businessName = useSettingsStore((s) => s.businessName);
@@ -305,6 +310,14 @@ export default function POSClient({
           retryFailedSale(clientSaleId);
           void handleRunQueueSync();
         }}
+        onAcceptUpdatedTotal={(clientSaleId) => {
+          acceptUpdatedTotalAndRetry(clientSaleId);
+          void handleRunQueueSync();
+        }}
+        onReconcileOfflineShift={(clientSaleId) => {
+          reconcileOfflineShiftAndRetry(clientSaleId);
+          void handleRunQueueSync();
+        }}
         onDiscardFailedSale={discardFailedSale}
       />
 
@@ -324,6 +337,7 @@ export default function POSClient({
           taxRate={taxRate}
           activePromotions={canUsePromotions ? activePromotions : []}
           hasOpenShift={hasOpenShift}
+          activeShiftId={activeShiftId}
           autoFocusCustomer={focusPaymentCustomer}
           canUseOfflineQueue={canUseOfflineQueue}
           canUseCreditLedger={canUseCreditLedger}

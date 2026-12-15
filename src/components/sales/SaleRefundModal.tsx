@@ -28,12 +28,18 @@ export function SaleRefundModal({
   const [refundMethod, setRefundMethod] = useState<'ORIGINAL' | 'CASH' | 'MOBILE_BANKING' | 'CARD'>('ORIGINAL');
   const [reason, setReason] = useState('');
   const [refundQuantities, setRefundQuantities] = useState<Record<string, string>>({});
+  const [availableShifts, setAvailableShifts] = useState<
+    Array<{ id: string; cashierName: string; openedAt: string }>
+  >([]);
+  const [selectedShiftId, setSelectedShiftId] = useState<string>('');
   const [processing, setProcessing] = useState(false);
 
   useEffect(() => {
     if (sale) {
       setRefundMethod('ORIGINAL');
       setReason('');
+      setAvailableShifts([]);
+      setSelectedShiftId('');
       const initialMap: Record<string, string> = {};
       sale.items?.forEach((item) => {
         initialMap[item.id] = '0';
@@ -54,15 +60,26 @@ export function SaleRefundModal({
   const linkedTotalRepaid = (sale.payments ?? [])
     .filter((p) => p.type === 'DEBT_REPAYMENT')
     .reduce((sum, p) => sum + Math.max(0, Number(p.amount || 0)), 0);
+  const currentRemainingSubtotal = (sale.items ?? []).reduce((sum, item) => {
+    const origQty = Number(item.quantity) || 0;
+    const remQty = Math.max(0, origQty - Number(item.refundedQuantity || 0));
+    return sum + (origQty > 0 ? (Number(item.total) * remQty) / origQty : 0);
+  }, 0);
+  const rawPartialLinesRefund = (sale.items ?? []).reduce((sum, item) => {
+    const qty = Math.max(0, parseFloat(refundQuantities[item.id] ?? '0') || 0);
+    const origQty = Number(item.quantity) || 1;
+    const unitEff = origQty > 0 ? Number(item.total) / origQty : Number(item.unitPrice);
+    return sum + Math.round(unitEff * qty);
+  }, 0);
+  const saleTotalNum = Math.max(0, Number(sale.totalAmount || 0));
   const estimatedRefundAmount =
     actionType === 'PARTIALLY_REFUNDED'
-      ? (sale.items ?? []).reduce((sum, item) => {
-          const qty = Math.max(0, parseFloat(refundQuantities[item.id] ?? '0') || 0);
-          const origQty = Number(item.quantity) || 1;
-          const unitEff = origQty > 0 ? Number(item.total) / origQty : Number(item.unitPrice);
-          return sum + Math.round(unitEff * qty);
-        }, 0)
-      : Number(sale.totalAmount || 0);
+      ? currentRemainingSubtotal > 0
+        ? Math.round(
+            Math.min(saleTotalNum, (rawPartialLinesRefund / currentRemainingSubtotal) * saleTotalNum)
+          )
+        : Math.min(saleTotalNum, rawPartialLinesRefund)
+      : saleTotalNum;
   const hasUnaccountedRepaidCredit =
     (sale.paymentMethod === 'CREDIT' || sale.paymentMethod === 'SPLIT') &&
     refundMethod === 'ORIGINAL' &&
@@ -137,11 +154,23 @@ export function SaleRefundModal({
           status: actionType,
           reason: trimmedReason,
           refundMethod,
+          ...(selectedShiftId ? { shiftId: selectedShiftId } : {}),
           items: itemsPayload,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
+        if (
+          res.status === 409 &&
+          data?.code === 'REFUND_SHIFT_REQUIRED' &&
+          Array.isArray(data?.meta?.openShifts) &&
+          data.meta.openShifts.length > 0
+        ) {
+          setAvailableShifts(data.meta.openShifts);
+          if (!selectedShiftId) {
+            setSelectedShiftId(data.meta.openShifts[0].id);
+          }
+        }
         addToast(
           data.error || t('Failed to update sale', 'အရောင်းအခြေအနေပြောင်းမရပါ'),
           'error'
@@ -356,6 +385,25 @@ export function SaleRefundModal({
               </option>
             </select>
           </div>
+
+          {availableShifts.length > 0 && (
+            <div className="input-group" style={{ marginTop: 'var(--space-md)' }}>
+              <label className="input-label">
+                {t('Cash Drawer Shift to Deduct From', 'ငွေသားပြန်အမ်းမည့် ငွေကိုင်အလှည့် ရွေးပါ')}
+              </label>
+              <select
+                className="input"
+                value={selectedShiftId}
+                onChange={(e) => setSelectedShiftId(e.target.value)}
+              >
+                {availableShifts.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.cashierName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="input-group" style={{ marginTop: 'var(--space-md)' }}>
             <label className="input-label">{t('reasonLabel')} *</label>

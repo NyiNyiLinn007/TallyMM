@@ -47,7 +47,7 @@ export function QuotationsClient({
   const [printTarget, setPrintTarget] = useState<QuotationDTO | null>(null);
 
   function handleLoadToPos(quote: QuotationDTO) {
-    if (quote.status === 'CONVERTED' || quote.status === 'CANCELLED') {
+    if (quote.status === 'DRAFT' || quote.status === 'CONVERTED' || quote.status === 'CANCELLED') {
       addToast(t('This quotation cannot be converted', 'ဤကမ်းလှမ်းလွှာကို အရောင်းပြောင်းမရပါ'), 'error');
       return;
     }
@@ -59,8 +59,14 @@ export function QuotationsClient({
       return;
     }
 
-    const { cartItems, skippedInactive, brokenUnits, insufficientStock, matchedCustomer } =
-      buildPosCartFromQuotation(quote, products, customers);
+    const {
+      cartItems,
+      skippedInactive,
+      brokenUnits,
+      insufficientStock,
+      matchedCustomer,
+      effectiveCartDiscount,
+    } = buildPosCartFromQuotation(quote, products, customers);
 
     if (brokenUnits.length > 0) {
       addToast(
@@ -102,7 +108,7 @@ export function QuotationsClient({
     useCartStore.getState().loadQuotationItems(
       quote.id,
       cartItems,
-      quote.discountAmount || 0,
+      effectiveCartDiscount,
       matchedCustomer
         ? {
             id: matchedCustomer.id,
@@ -251,7 +257,7 @@ export function QuotationsClient({
                           </button>
                           {q.status !== 'CONVERTED' && q.status !== 'CANCELLED' && (
                             <>
-                              {!isQuotationExpired(q) && (
+                              {!isQuotationExpired(q) && q.status !== 'DRAFT' && (
                                 <button
                                   className="btn btn-ghost btn-sm"
                                   onClick={() => handleLoadToPos(q)}

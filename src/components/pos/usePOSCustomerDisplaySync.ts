@@ -104,6 +104,7 @@ export function usePOSCustomerDisplaySync({
         productId: item.productId,
         categoryId: item.categoryId,
         quantity: item.quantity,
+        unitFactor: item.unitFactor ?? 1,
         unitPrice: item.unitPrice,
         lineTotal: Math.max(0, gross - (item.discount || 0)),
       };

@@ -217,13 +217,24 @@ export async function createProduct(input: CreateProductInput, user: AuthUser) {
 
   if (cleanUnits.length > 0) {
     assertPlanFeature(user.store.planFeatures, 'multiUnitPackaging');
+    const dupBaseUnit = cleanUnits.find(
+      (u) => u.unitName.toLowerCase() === input.unit.trim().toLowerCase()
+    );
+    if (dupBaseUnit) {
+      throw new ApiError(
+        `Packaging unit '${dupBaseUnit.unitName}' cannot duplicate base unit '${input.unit}'`,
+        400
+      );
+    }
   }
 
   if (!isFractionalUnit(input.unit)) {
-    const fractionalUnit = cleanUnits.find((u) => !Number.isInteger(u.conversionFactor));
+    const fractionalUnit = cleanUnits.find(
+      (u) => !Number.isInteger(u.conversionFactor) || isFractionalUnit(u.unitName)
+    );
     if (fractionalUnit) {
       throw new ApiError(
-        `Fractional conversion factor (${fractionalUnit.conversionFactor}) on unit '${fractionalUnit.unitName}' is not allowed for non-fractional base unit '${input.unit}'`,
+        `Fractional packaging unit '${fractionalUnit.unitName}' (factor ${fractionalUnit.conversionFactor}) is not allowed for non-fractional base unit '${input.unit}'`,
         400
       );
     }
@@ -233,10 +244,10 @@ export async function createProduct(input: CreateProductInput, user: AuthUser) {
   await assertUniqueBarcodesInStore(user.storeId, payloadBarcodes);
 
   const category = await prisma.category.findFirst({
-    where: { id: input.categoryId, storeId: user.storeId },
+    where: { id: input.categoryId, storeId: user.storeId, isActive: true },
   });
   if (!category) {
-    throw new ApiError('Selected category does not exist', 400);
+    throw new ApiError('Selected category does not exist or is inactive', 400);
   }
 
   const canViewCost = hasCapability(
@@ -307,65 +318,12 @@ export async function createProduct(input: CreateProductInput, user: AuthUser) {
 }
 
 export async function updateProduct(id: string, input: UpdateProductInput, user: AuthUser) {
-  const existing = await prisma.product.findFirst({
+  const preCheck = await prisma.product.findFirst({
     where: { id, storeId: user.storeId },
-    select: {
-      id: true,
-      name: true,
-      barcode: true,
-      unit: true,
-      stockQuantity: true,
-      lowStockThreshold: true,
-      isActive: true,
-      costPrice: true,
-      sellingPrice: true,
-    },
+    select: { id: true, barcode: true },
   });
-  if (!existing) {
+  if (!preCheck) {
     throw new ApiError('Product not found', 404);
-  }
-
-  if (
-    input.isActive === false &&
-    existing.isActive === true &&
-    !user.store.isOwner &&
-    !user.store.permissions.modules.products.delete
-  ) {
-    throw new ApiError('Insufficient permissions to deactivate products', 403);
-  }
-
-  const effectiveUnit = input.unit ?? existing.unit;
-  if (!isFractionalUnit(effectiveUnit)) {
-    const currentStock = toNumber(existing.stockQuantity);
-    if (!Number.isInteger(currentStock)) {
-      throw new ApiError(
-        `Cannot change unit to '${effectiveUnit}' while current stock (${currentStock}) is fractional. Adjust stock to a whole number first.`,
-        400
-      );
-    }
-    const effectiveThreshold =
-      input.lowStockThreshold !== undefined
-        ? input.lowStockThreshold
-        : toNumber(existing.lowStockThreshold);
-    if (!Number.isInteger(effectiveThreshold)) {
-      throw new ApiError(
-        `Fractional low-stock threshold (${effectiveThreshold}) is not allowed for unit '${effectiveUnit}'`,
-        400
-      );
-    }
-    if (input.productUnits === undefined && effectiveUnit !== existing.unit) {
-      const dbUnits = await prisma.productUnit.findMany({
-        where: { storeId: user.storeId, productId: id },
-        select: { unitName: true, conversionFactor: true },
-      });
-      const badDbUnit = dbUnits.find((u) => !Number.isInteger(toNumber(u.conversionFactor)));
-      if (badDbUnit) {
-        throw new ApiError(
-          `Cannot change unit to '${effectiveUnit}' while packaging unit '${badDbUnit.unitName}' has a fractional conversion factor (${toNumber(badDbUnit.conversionFactor)}). Update packaging units first.`,
-          400
-        );
-      }
-    }
   }
 
   if (input.sku) {
@@ -384,7 +342,7 @@ export async function updateProduct(id: string, input: UpdateProductInput, user:
   const normalizedBarcode =
     input.barcode !== undefined ? input.barcode?.trim() || null : undefined;
   const effectiveMainBarcode =
-    normalizedBarcode !== undefined ? normalizedBarcode : existing.barcode;
+    normalizedBarcode !== undefined ? normalizedBarcode : preCheck.barcode;
 
   const cleanUnits: CleanProductUnit[] | undefined =
     input.productUnits !== undefined
@@ -431,16 +389,6 @@ export async function updateProduct(id: string, input: UpdateProductInput, user:
     }
   }
 
-  if (cleanUnits && !isFractionalUnit(effectiveUnit)) {
-    const fractionalUnit = cleanUnits.find((u) => !Number.isInteger(u.conversionFactor));
-    if (fractionalUnit) {
-      throw new ApiError(
-        `Fractional conversion factor (${fractionalUnit.conversionFactor}) on unit '${fractionalUnit.unitName}' is not allowed for non-fractional base unit '${effectiveUnit}'`,
-        400
-      );
-    }
-  }
-
   const payloadBarcodes = collectAndValidatePayloadBarcodes(effectiveMainBarcode, cleanUnits);
   await assertUniqueBarcodesInStore(user.storeId, payloadBarcodes, {
     excludeProductId: id,
@@ -449,10 +397,10 @@ export async function updateProduct(id: string, input: UpdateProductInput, user:
 
   if (input.categoryId) {
     const category = await prisma.category.findFirst({
-      where: { id: input.categoryId, storeId: user.storeId },
+      where: { id: input.categoryId, storeId: user.storeId, isActive: true },
     });
     if (!category) {
-      throw new ApiError('Selected category does not exist', 400);
+      throw new ApiError('Selected category does not exist or is inactive', 400);
     }
   }
 
@@ -476,13 +424,122 @@ export async function updateProduct(id: string, input: UpdateProductInput, user:
   }
 
   const product = await prisma.$transaction(async (tx) => {
+    // Lock Store BEFORE Product when reactivating so quota checks serialize with createProduct
+    if (input.isActive === true) {
+      await tx.$executeRaw`SELECT 1 FROM "Store" WHERE "id" = ${user.storeId} FOR UPDATE`;
+    }
+    await tx.$executeRaw`SELECT 1 FROM "Product" WHERE "id" = ${id} AND "storeId" = ${user.storeId} FOR UPDATE`;
+
+    const existing = await tx.product.findFirst({
+      where: { id, storeId: user.storeId },
+      select: {
+        id: true,
+        name: true,
+        barcode: true,
+        unit: true,
+        stockQuantity: true,
+        lowStockThreshold: true,
+        isActive: true,
+        costPrice: true,
+        sellingPrice: true,
+      },
+    });
+    if (!existing) {
+      throw new ApiError('Product not found', 404);
+    }
+
+    if (
+      input.isActive === false &&
+      existing.isActive === true &&
+      !user.store.isOwner &&
+      !user.store.permissions.modules.products.delete
+    ) {
+      throw new ApiError('Insufficient permissions to deactivate products', 403);
+    }
+
+    const effectiveUnit = input.unit ?? existing.unit;
+    if (cleanUnits && cleanUnits.length > 0) {
+      const dupBaseUnit = cleanUnits.find(
+        (u) => u.unitName.toLowerCase() === effectiveUnit.trim().toLowerCase()
+      );
+      if (dupBaseUnit) {
+        throw new ApiError(
+          `Packaging unit '${dupBaseUnit.unitName}' cannot duplicate base unit '${effectiveUnit}'`,
+          400
+        );
+      }
+    }
+
+    if (!isFractionalUnit(effectiveUnit)) {
+      const currentStock = toNumber(existing.stockQuantity);
+      if (!Number.isInteger(currentStock)) {
+        throw new ApiError(
+          `Cannot change unit to '${effectiveUnit}' while current stock (${currentStock}) is fractional. Adjust stock to a whole number first.`,
+          400
+        );
+      }
+      const effectiveThreshold =
+        input.lowStockThreshold !== undefined
+          ? input.lowStockThreshold
+          : toNumber(existing.lowStockThreshold);
+      if (!Number.isInteger(effectiveThreshold)) {
+        throw new ApiError(
+          `Fractional low-stock threshold (${effectiveThreshold}) is not allowed for unit '${effectiveUnit}'`,
+          400
+        );
+      }
+      if (cleanUnits) {
+        const fractionalUnit = cleanUnits.find(
+          (u) => !Number.isInteger(u.conversionFactor) || isFractionalUnit(u.unitName)
+        );
+        if (fractionalUnit) {
+          throw new ApiError(
+            `Fractional packaging unit '${fractionalUnit.unitName}' (factor ${fractionalUnit.conversionFactor}) is not allowed for non-fractional base unit '${effectiveUnit}'`,
+            400
+          );
+        }
+      } else if (effectiveUnit !== existing.unit) {
+        const dbUnits = await tx.productUnit.findMany({
+          where: { storeId: user.storeId, productId: id },
+          select: { unitName: true, conversionFactor: true },
+        });
+        const badDbUnit = dbUnits.find(
+          (u) =>
+            !Number.isInteger(toNumber(u.conversionFactor)) ||
+            isFractionalUnit(u.unitName) ||
+            u.unitName.toLowerCase() === effectiveUnit.trim().toLowerCase()
+        );
+        if (badDbUnit) {
+          throw new ApiError(
+            `Cannot change unit to '${effectiveUnit}' while packaging unit '${badDbUnit.unitName}' is incompatible or duplicates the base unit. Update packaging units first.`,
+            400
+          );
+        }
+      }
+    } else if (cleanUnits === undefined && effectiveUnit !== existing.unit) {
+      const dupDbUnit = await tx.productUnit.findFirst({
+        where: {
+          storeId: user.storeId,
+          productId: id,
+          unitName: { equals: effectiveUnit.trim(), mode: 'insensitive' },
+        },
+        select: { unitName: true },
+      });
+      if (dupDbUnit) {
+        throw new ApiError(
+          `Cannot change unit to '${effectiveUnit}' because packaging unit '${dupDbUnit.unitName}' has the same name.`,
+          400
+        );
+      }
+    }
+
     if (existing.isActive === false && input.isActive === true) {
       await assertStoreQuota({
         storeId: user.storeId,
         planQuotas: user.store.planQuotas,
         quota: 'products',
         tx,
-        lockStore: true,
+        lockStore: false,
       });
     }
 
@@ -623,18 +680,37 @@ export async function updateProduct(id: string, input: UpdateProductInput, user:
 }
 
 export async function deactivateProduct(id: string, user: AuthUser) {
-  const existing = await prisma.product.findFirst({
-    where: { id, storeId: user.storeId },
-    select: { id: true },
-  });
-  if (!existing) {
-    throw new ApiError('Product not found', 404);
-  }
+  const product = await prisma.$transaction(async (tx) => {
+    const existing = await tx.product.findFirst({
+      where: { id, storeId: user.storeId },
+      select: { id: true, name: true, sku: true, isActive: true },
+    });
+    if (!existing) {
+      throw new ApiError('Product not found', 404);
+    }
 
-  const product = await prisma.product.update({
-    where: { id: existing.id },
-    data: { isActive: false },
-    include: productDetailInclude,
+    const updated = await tx.product.update({
+      where: { id: existing.id },
+      data: { isActive: false },
+      include: productDetailInclude,
+    });
+
+    if (existing.isActive) {
+      await logAudit(
+        {
+          storeId: user.storeId,
+          userId: user.id,
+          action: 'SETTINGS_UPDATED',
+          entityType: 'PRODUCT',
+          entityId: existing.id,
+          summary: `Deactivated product ${existing.name} (${existing.sku})`,
+          metadata: { productName: existing.name, sku: existing.sku, deactivated: true },
+        },
+        tx
+      );
+    }
+
+    return updated;
   });
 
   const canViewCost = hasCapability(

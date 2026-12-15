@@ -439,14 +439,14 @@ export function canProcessSaleRefund(
 
 /**
  * Whether this role can view all store sales (vs strictly own sales for pure POS cashiers).
- * Owners, Managers, roles with sales edit/delete or reports view, and non-POS auditors see all sales.
+ * Evaluates strictly from role permissions (with Store Owner bypass) so owner edits to built-in roles apply.
  */
 export function canViewAllStoreSales(
   permissions: RolePermissions,
   isOwner: boolean,
   systemKey?: string | null
 ): boolean {
-  if (isOwner || systemKey === 'OWNER' || systemKey === 'MANAGER') return true;
+  if (isOwner || systemKey === 'OWNER') return true;
   if (systemKey === 'CASHIER') {
     return (
       hasModulePermission(permissions, 'sales', 'edit', false) ||
@@ -470,7 +470,7 @@ export function canViewAllStoreShifts(
   isOwner: boolean,
   systemKey?: string | null
 ): boolean {
-  if (isOwner || systemKey === 'OWNER' || systemKey === 'MANAGER') return true;
+  if (isOwner || systemKey === 'OWNER') return true;
   if (systemKey === 'CASHIER') {
     return (
       hasModulePermission(permissions, 'shifts', 'delete', false) ||
@@ -492,8 +492,12 @@ export function canOverrideOtherShifts(
   isOwner: boolean,
   systemKey?: string | null
 ): boolean {
-  if (isOwner || systemKey === 'OWNER' || systemKey === 'MANAGER') return true;
-  return hasModulePermission(permissions, 'shifts', 'delete', false);
+  if (isOwner || systemKey === 'OWNER') return true;
+  return (
+    hasModulePermission(permissions, 'shifts', 'delete', false) ||
+    (hasModulePermission(permissions, 'shifts', 'edit', false) &&
+      hasModulePermission(permissions, 'reports', 'view', false))
+  );
 }
 
 /**
@@ -504,21 +508,24 @@ export function canManageAllQuotations(
   isOwner: boolean,
   systemKey?: string | null
 ): boolean {
-  if (isOwner || systemKey === 'OWNER' || systemKey === 'MANAGER') return true;
+  if (isOwner || systemKey === 'OWNER') return true;
   return hasModulePermission(permissions, 'quotations', 'delete', false);
 }
 
 /**
  * Whether this role can modify customer credit limits or run AR credit reconciliation.
- * Protects against both new and legacy seeded Cashier roles.
+ * Protects against legacy seeded Cashier rows (which lacked customers:delete) while honoring
+ * owner customizations to Manager and custom roles.
  */
 export function canManageCustomerCredit(
   permissions: RolePermissions,
   isOwner: boolean,
   systemKey?: string | null
 ): boolean {
-  if (isOwner || systemKey === 'OWNER' || systemKey === 'MANAGER') return true;
-  if (systemKey === 'CASHIER') return false;
+  if (isOwner || systemKey === 'OWNER') return true;
+  if (systemKey === 'CASHIER') {
+    return hasModulePermission(permissions, 'customers', 'delete', false);
+  }
   return hasModulePermission(permissions, 'customers', 'edit', false);
 }
 

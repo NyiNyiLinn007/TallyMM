@@ -78,7 +78,19 @@ export async function createQuotation(input: CreateQuotationInput, user: AuthUse
   const created = await prisma.$transaction(
     async (tx) => {
       const settings = await tx.settings.findUnique({ where: { storeId: user.storeId } });
-      const taxRate = input.taxRate !== undefined ? input.taxRate : settings?.taxRate ?? 0;
+      const defaultTaxRate = settings?.taxRate ?? 0;
+      if (
+        input.taxRate !== undefined &&
+        Math.abs(input.taxRate - defaultTaxRate) > 1e-6 &&
+        !canOverridePrice
+      ) {
+        throw new ApiError(
+          'Your role does not permit overriding the store tax rate on quotations',
+          403,
+          'CAPABILITY_DENIED'
+        );
+      }
+      const taxRate = input.taxRate !== undefined ? input.taxRate : defaultTaxRate;
 
       let customerName = input.customerName?.trim() || null;
       let customerPhone = input.customerPhone?.trim() || null;
@@ -245,42 +257,11 @@ export async function updateQuotation(
   input: UpdateQuotationInput,
   user: AuthUser
 ) {
-  const existing = await prisma.quotation.findFirst({
-    where: { id, storeId: user.storeId },
-    include: {
-      items: {
-        include: {
-          product: {
-            select: {
-              id: true,
-              name: true,
-              unit: true,
-              sellingPrice: true,
-              productUnits: {
-                select: { unitName: true, conversionFactor: true, sellingPrice: true },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-  if (!existing) throw new ApiError('Quotation not found', 404);
   const canManageAll = canManageAllQuotations(
     user.store.permissions,
     user.store.isOwner,
     user.store.roleSystemKey
   );
-  if (!canManageAll && existing.userId !== user.id) {
-    throw new ApiError('You can only modify your own quotations', 403);
-  }
-  if (existing.status === 'CONVERTED') {
-    throw new ApiError('Converted quotations cannot be modified', 409);
-  }
-  if (existing.status === 'CANCELLED') {
-    throw new ApiError('Cancelled quotations cannot be modified or reopened', 409);
-  }
-
   const canOverridePrice = hasCapability(
     user.store.permissions,
     'posPriceOverride',
@@ -288,76 +269,128 @@ export async function updateQuotation(
   );
   const nextValidUntil =
     input.validUntil !== undefined ? parseValidUntil(input.validUntil) : undefined;
-  const now = new Date();
-  const isExtendingValidity =
-    nextValidUntil !== undefined && nextValidUntil.getTime() > existing.validUntil.getTime();
-  const wasExpired = existing.validUntil.getTime() < now.getTime();
 
-  if (!canOverridePrice && (isExtendingValidity || wasExpired)) {
-    const hasOverallDiscount = roundMmk(toNumber(existing.discountAmount)) > 0;
-    const hasCustomPriceOrDiscount =
-      hasOverallDiscount ||
-      existing.items.some((qItem) => {
-        if (roundMmk(toNumber(qItem.discount)) > 0) return true;
-        const factor = roundQuantity(toNumber(qItem.unitFactor));
-        const activeLabel = qItem.unitName?.trim() || qItem.product.unit;
-        const isAltUnit =
-          Boolean(qItem.unitName && qItem.unitName.trim() !== qItem.product.unit) || factor !== 1;
-        let catalogPrice = roundMmk(toNumber(qItem.product.sellingPrice));
-        if (isAltUnit) {
-          const matchedUnit = qItem.product.productUnits.find(
-            (u) =>
-              u.unitName === activeLabel &&
-              Math.abs(roundQuantity(toNumber(u.conversionFactor)) - factor) <= 1e-6
-          );
-          if (!matchedUnit) return true;
-          catalogPrice = roundMmk(toNumber(matchedUnit.sellingPrice));
-        }
-        return roundMmk(toNumber(qItem.unitPrice)) !== catalogPrice;
-      });
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "Quotation" WHERE "id" = ${id} AND "storeId" = ${user.storeId} FOR UPDATE`;
+    const existing = await tx.quotation.findFirst({
+      where: { id, storeId: user.storeId },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                unit: true,
+                sellingPrice: true,
+                productUnits: {
+                  select: { unitName: true, conversionFactor: true, sellingPrice: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!existing) throw new ApiError('Quotation not found', 404);
+    if (!canManageAll && existing.userId !== user.id) {
+      throw new ApiError('You can only modify your own quotations', 403);
+    }
+    if (existing.status === 'CONVERTED') {
+      throw new ApiError('Converted quotations cannot be modified', 409);
+    }
+    if (existing.status === 'CANCELLED') {
+      throw new ApiError('Cancelled quotations cannot be modified or reopened', 409);
+    }
 
-    if (hasCustomPriceOrDiscount) {
+    const now = new Date();
+    const isExtendingValidity =
+      nextValidUntil !== undefined && nextValidUntil.getTime() > existing.validUntil.getTime();
+    const wasExpired =
+      existing.status === 'EXPIRED' || existing.validUntil.getTime() < now.getTime();
+    const isRevivingExpired =
+      wasExpired &&
+      input.status !== undefined &&
+      input.status !== 'EXPIRED' &&
+      input.status !== 'CANCELLED';
+
+    if (isRevivingExpired && !canOverridePrice) {
       throw new ApiError(
-        'Your role does not permit extending or reviving discounted/custom-priced quotations',
+        'Your role does not permit reviving expired quotations',
         403,
         'CAPABILITY_DENIED'
       );
     }
-  }
 
-  const updated = await prisma.quotation.update({
-    where: { id: existing.id },
-    data: {
-      ...(input.status !== undefined && { status: input.status }),
-      ...(nextValidUntil !== undefined && { validUntil: nextValidUntil }),
-      ...(input.notes !== undefined && { notes: input.notes?.trim() || null }),
-    },
-    include: quotationInclude,
+    if (!canOverridePrice && (isExtendingValidity || wasExpired)) {
+      const hasOverallDiscount = roundMmk(toNumber(existing.discountAmount)) > 0;
+      const hasCustomPriceOrDiscount =
+        hasOverallDiscount ||
+        existing.items.some((qItem) => {
+          if (roundMmk(toNumber(qItem.discount)) > 0) return true;
+          const factor = roundQuantity(toNumber(qItem.unitFactor));
+          const activeLabel = qItem.unitName?.trim() || qItem.product.unit;
+          const isAltUnit =
+            Boolean(qItem.unitName && qItem.unitName.trim() !== qItem.product.unit) || factor !== 1;
+          let catalogPrice = roundMmk(toNumber(qItem.product.sellingPrice));
+          if (isAltUnit) {
+            const matchedUnit = qItem.product.productUnits.find(
+              (u) =>
+                u.unitName === activeLabel &&
+                Math.abs(roundQuantity(toNumber(u.conversionFactor)) - factor) <= 1e-6
+            );
+            if (!matchedUnit) return true;
+            catalogPrice = roundMmk(toNumber(matchedUnit.sellingPrice));
+          }
+          return roundMmk(toNumber(qItem.unitPrice)) !== catalogPrice;
+        });
+
+      if (hasCustomPriceOrDiscount) {
+        throw new ApiError(
+          'Your role does not permit extending or reviving discounted/custom-priced quotations',
+          403,
+          'CAPABILITY_DENIED'
+        );
+      }
+    }
+
+    return tx.quotation.update({
+      where: { id: existing.id },
+      data: {
+        ...(input.status !== undefined && { status: input.status }),
+        ...(nextValidUntil !== undefined && { validUntil: nextValidUntil }),
+        ...(input.notes !== undefined && { notes: input.notes?.trim() || null }),
+      },
+      include: quotationInclude,
+    });
   });
 
   return serializePrismaData(updated);
 }
 
 export async function deleteQuotation(id: string, user: AuthUser) {
-  const existing = await prisma.quotation.findFirst({
-    where: { id, storeId: user.storeId },
-  });
-  if (!existing) throw new ApiError('Quotation not found', 404);
   const canManageAll = canManageAllQuotations(
     user.store.permissions,
     user.store.isOwner,
     user.store.roleSystemKey
   );
-  if (!canManageAll && existing.userId !== user.id) {
-    throw new ApiError('You can only cancel your own quotations', 403);
-  }
-  if (existing.status === 'CONVERTED') {
-    throw new ApiError('Converted quotations cannot be cancelled', 409);
-  }
-  const cancelled = await prisma.quotation.update({
-    where: { id: existing.id },
-    data: { status: 'CANCELLED' },
-    include: quotationInclude,
+  const cancelled = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "Quotation" WHERE "id" = ${id} AND "storeId" = ${user.storeId} FOR UPDATE`;
+    const existing = await tx.quotation.findFirst({
+      where: { id, storeId: user.storeId },
+    });
+    if (!existing) throw new ApiError('Quotation not found', 404);
+    if (!canManageAll && existing.userId !== user.id) {
+      throw new ApiError('You can only cancel your own quotations', 403);
+    }
+    if (existing.status === 'CONVERTED') {
+      throw new ApiError('Converted quotations cannot be cancelled', 409);
+    }
+    return tx.quotation.update({
+      where: { id: existing.id },
+      data: { status: 'CANCELLED' },
+      include: quotationInclude,
+    });
   });
   return serializePrismaData(cancelled);
 }

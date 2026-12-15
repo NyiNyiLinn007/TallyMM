@@ -1,7 +1,8 @@
 import prisma from '@/lib/prisma';
 import { ApiError, type AuthUser } from '@/lib/apiAuth';
+import { canOverrideOtherShifts } from '@/lib/permissions';
 import { roundMoney, serializePrismaData, toNumber } from '@/lib/number';
-import { parseMyanmarDateBoundary } from '@/lib/utils';
+import { getMyanmarDateKey, parseMyanmarDateBoundary } from '@/lib/utils';
 import { summarizeShiftCash } from '@/lib/shiftUtils';
 import type { CreateExpenseInput, UpdateExpenseInput } from '@/lib/validations';
 import { logAudit } from '@/services/auditService';
@@ -73,6 +74,9 @@ export async function getExpenseById(id: string, user: AuthUser) {
 export async function createExpense(input: CreateExpenseInput, user: AuthUser) {
   const { category, amount: rawAmount, description, date, useCashDrawer } = input;
   const amount = roundMoney(rawAmount);
+  if (amount <= 0) {
+    throw new ApiError('Expense amount must be greater than zero', 400);
+  }
   const parsedDate = date
     ? (parseMyanmarDateBoundary(date, false) ?? new Date(date))
     : new Date();
@@ -101,6 +105,17 @@ export async function createExpense(input: CreateExpenseInput, user: AuthUser) {
           'You must have an open shift to pay an expense from the cash drawer',
           409
         );
+      }
+      if (date) {
+        const expDay = getMyanmarDateKey(parsedDate);
+        const shiftDay = getMyanmarDateKey(openShift.openedAt);
+        const todayDay = getMyanmarDateKey(new Date());
+        if (expDay !== shiftDay && expDay !== todayDay) {
+          throw new ApiError(
+            'Cash drawer expenses must be dated to the active shift date or today',
+            400
+          );
+        }
       }
       const summary = summarizeShiftCash(openShift.openingCash, openShift.cashDrawerMovements);
       if (amount > summary.expectedCash) {
@@ -166,6 +181,16 @@ export async function createExpense(input: CreateExpenseInput, user: AuthUser) {
 export async function updateExpense(id: string, input: UpdateExpenseInput, user: AuthUser) {
   const { category, amount, description, date } = input;
   const cleanAmount = amount !== undefined ? roundMoney(amount) : undefined;
+  if (cleanAmount !== undefined && cleanAmount <= 0) {
+    throw new ApiError('Expense amount must be greater than zero', 400);
+  }
+  const canOverrideShift = canOverrideOtherShifts(
+    user.store.permissions,
+    user.store.isOwner,
+    user.store.roleSystemKey
+  );
+  const parsedNextDate =
+    date !== undefined ? (parseMyanmarDateBoundary(date, false) ?? new Date(date)) : undefined;
 
   const expense = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "Expense" WHERE "id" = ${id} AND "storeId" = ${user.storeId} FOR UPDATE`;
@@ -188,6 +213,9 @@ export async function updateExpense(id: string, input: UpdateExpenseInput, user:
     const nextCategory = category !== undefined ? category : existing.category;
     const nextDescription =
       description !== undefined ? description || null : existing.description;
+    const isChangingDate =
+      parsedNextDate !== undefined &&
+      getMyanmarDateKey(parsedNextDate) !== getMyanmarDateKey(existing.date);
 
     if (existing.cashDrawerMovements.length > 0) {
       const shiftIds = [
@@ -214,6 +242,19 @@ export async function updateExpense(id: string, input: UpdateExpenseInput, user:
         if (!movement.shiftId) continue;
         const shift = shiftMap.get(movement.shiftId);
         if (!shift) continue;
+        if (shift.userId !== user.id && !canOverrideShift) {
+          throw new ApiError(
+            "Your role does not permit modifying an expense linked to another cashier's shift",
+            403,
+            'ROLE_PERMISSION_DENIED'
+          );
+        }
+        if (isChangingDate) {
+          throw new ApiError(
+            'Cannot change the date of an expense linked to a cash drawer shift',
+            409
+          );
+        }
         if (Math.abs(amountDelta) > 0.005) {
           if (shift.status !== 'OPEN') {
             throw new ApiError(
@@ -249,9 +290,7 @@ export async function updateExpense(id: string, input: UpdateExpenseInput, user:
         ...(category !== undefined && { category }),
         ...(cleanAmount !== undefined && { amount: cleanAmount }),
         ...(description !== undefined && { description: description || null }),
-        ...(date !== undefined && {
-          date: parseMyanmarDateBoundary(date, false) ?? new Date(date),
-        }),
+        ...(parsedNextDate !== undefined && { date: parsedNextDate }),
       },
       include: { user: { select: { id: true, name: true } } },
     });
@@ -282,6 +321,11 @@ export async function updateExpense(id: string, input: UpdateExpenseInput, user:
 }
 
 export async function deleteExpense(id: string, user: AuthUser) {
+  const canOverrideShift = canOverrideOtherShifts(
+    user.store.permissions,
+    user.store.isOwner,
+    user.store.roleSystemKey
+  );
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "Expense" WHERE "id" = ${id} AND "storeId" = ${user.storeId} FOR UPDATE`;
 
@@ -308,9 +352,16 @@ export async function deleteExpense(id: string, user: AuthUser) {
       shiftIds.length > 0
         ? await tx.shift.findMany({
             where: { storeId: user.storeId, id: { in: shiftIds } },
-            select: { id: true, status: true },
+            select: { id: true, status: true, userId: true },
           })
         : [];
+    if (linkedShifts.some((s) => s.userId !== user.id && !canOverrideShift)) {
+      throw new ApiError(
+        "Your role does not permit deleting an expense linked to another cashier's shift",
+        403,
+        'ROLE_PERMISSION_DENIED'
+      );
+    }
     if (linkedShifts.some((s) => s.status !== 'OPEN')) {
       throw new ApiError('Cannot delete an expense linked to a closed shift', 409);
     }

@@ -107,8 +107,19 @@ export async function createPurchaseOrder(
     user.store.isOwner
   );
 
+  if (!canViewCost && input.useCashDrawer) {
+    throw new ApiError(
+      'Your role does not permit paying purchase orders from the cash drawer',
+      403,
+      'CAPABILITY_DENIED'
+    );
+  }
+
   const order = await prisma.$transaction(
     async (tx) => {
+      // Lock Supplier row FIRST to match repaySupplierDebt & cancelPurchaseOrder lock order (Supplier -> Shift -> sorted Products)
+      await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE "id" = ${input.supplierId} AND "storeId" = ${user.storeId} FOR UPDATE`;
+
       const supplier = await tx.supplier.findFirst({
         where: { id: input.supplierId, storeId: user.storeId },
         select: { id: true, name: true, isActive: true },
@@ -127,6 +138,9 @@ export async function createPurchaseOrder(
           unit: true,
           stockQuantity: true,
           costPrice: true,
+          batchNumber: true,
+          expiryDate: true,
+          isActive: true,
         },
       });
       const productMap = new Map(products.map((p) => [p.id, p]));
@@ -145,6 +159,9 @@ export async function createPurchaseOrder(
         const product = productMap.get(item.productId);
         if (!product) {
           throw new ApiError(`Product not found: ${item.productId}`, 400);
+        }
+        if (!product.isActive) {
+          throw new ApiError(`Product is inactive: ${product.name}`, 400);
         }
         const qty = roundQuantity(item.quantity);
         if (!isFractionalUnit(product.unit) && !Number.isInteger(qty)) {
@@ -266,15 +283,44 @@ export async function createPurchaseOrder(
       });
 
       // Sort updates by productId to guarantee deterministic lock order and prevent AB-BA deadlocks (H-15)
+      // Prorate PO-level discount into net unit cost and never let 0-cost free bonus rows overwrite costPrice.
+      const discountRatio = subtotal > 0 && discountAmount > 0 ? totalAmount / subtotal : 1;
+      const previousProductSnapshots: Record<
+        string,
+        {
+          costPrice: number;
+          batchNumber: string | null;
+          expiryDate: string | null;
+          appliedCostPrice: number | null;
+        }
+      > = {};
       const sortedPreparedItems = [...preparedItems].sort((a, b) =>
         a.productId.localeCompare(b.productId)
       );
       for (const item of sortedPreparedItems) {
+        const prevProd = productMap.get(item.productId);
+        const effectiveNetUnitCost =
+          canViewCost && item.unitCost > 0
+            ? roundMoney(item.unitCost * discountRatio)
+            : 0;
+        const shouldUpdateCost = canViewCost && item.unitCost > 0 && effectiveNetUnitCost > 0;
+
+        if (prevProd && !previousProductSnapshots[item.productId]) {
+          previousProductSnapshots[item.productId] = {
+            costPrice: roundMoney(toNumber(prevProd.costPrice)),
+            batchNumber: prevProd.batchNumber ?? null,
+            expiryDate: prevProd.expiryDate ? prevProd.expiryDate.toISOString() : null,
+            appliedCostPrice: shouldUpdateCost ? effectiveNetUnitCost : null,
+          };
+        } else if (previousProductSnapshots[item.productId] && shouldUpdateCost) {
+          previousProductSnapshots[item.productId].appliedCostPrice = effectiveNetUnitCost;
+        }
+
         const updatedProduct = await tx.product.update({
           where: { id: item.productId },
           data: {
             stockQuantity: { increment: item.quantity },
-            ...(canViewCost ? { costPrice: item.unitCost } : {}),
+            ...(shouldUpdateCost ? { costPrice: effectiveNetUnitCost } : {}),
             ...(item.batchNumber ? { batchNumber: item.batchNumber } : {}),
             ...(item.expiryDate ? { expiryDate: item.expiryDate } : {}),
           },
@@ -361,6 +407,7 @@ export async function createPurchaseOrder(
             shiftId: deductedShiftId,
             cashDrawerMovementId,
             upfrontSupplierPaymentId,
+            previousProductSnapshots,
           },
         },
         tx
@@ -456,14 +503,58 @@ export async function cancelPurchaseOrder(id: string, user: AuthUser) {
         );
       }
 
-      const nextCancelledPaid = roundMoney(Math.max(0, currentPoPaid - repaidCreditOnPo));
+      // Lock & validate any linked CashDrawerMovement shift BEFORE mutating PO/stock/payments.
+      // Matches deleteExpense policy: block cancelling a cash-drawer PO once its shift has closed.
+      let linkedOpenDrawerMovementId: string | null = null;
+      const drawerMovementId =
+        metaObj && typeof metaObj.cashDrawerMovementId === 'string'
+          ? metaObj.cashDrawerMovementId
+          : null;
+      if (drawerMovementId) {
+        const linkedMovement = await tx.cashDrawerMovement.findFirst({
+          where: { id: drawerMovementId, storeId: user.storeId },
+          select: { id: true, shiftId: true },
+        });
+        if (linkedMovement?.shiftId) {
+          await tx.$executeRaw`SELECT 1 FROM "Shift" WHERE "id" = ${linkedMovement.shiftId} AND "storeId" = ${user.storeId} FOR UPDATE`;
+          const linkedShift = await tx.shift.findFirst({
+            where: { id: linkedMovement.shiftId, storeId: user.storeId },
+            select: { id: true, status: true },
+          });
+          if (linkedShift && linkedShift.status !== 'OPEN') {
+            throw new ApiError(
+              'Cannot cancel a purchase order paid from a closed cash drawer shift. Adjust stock and record a manual supplier refund instead.',
+              409,
+              'PO_SHIFT_CLOSED'
+            );
+          }
+          if (linkedShift && linkedShift.status === 'OPEN') {
+            linkedOpenDrawerMovementId = linkedMovement.id;
+          }
+        }
+      }
+
       const claimed = await tx.purchaseOrder.updateMany({
         where: { id, storeId: user.storeId, status: 'RECEIVED' },
-        data: { status: 'CANCELLED', dueAmount: 0, paidAmount: nextCancelledPaid },
+        data: { status: 'CANCELLED', dueAmount: 0, paidAmount: 0 },
       });
       if (claimed.count === 0) {
         throw new ApiError('Purchase order was already cancelled', 409);
       }
+
+      const prevSnapshotsMap =
+        metaObj?.previousProductSnapshots &&
+        typeof metaObj.previousProductSnapshots === 'object'
+          ? (metaObj.previousProductSnapshots as Record<
+              string,
+              {
+                costPrice?: number;
+                batchNumber?: string | null;
+                expiryDate?: string | null;
+                appliedCostPrice?: number | null;
+              }
+            >)
+          : null;
 
       const sortedPoItems = [...po.items].sort((a, b) =>
         a.productId.localeCompare(b.productId)
@@ -481,7 +572,7 @@ export async function cancelPurchaseOrder(id: string, user: AuthUser) {
           );
         }
 
-        const [newerPoItem, currentProdCost] = await Promise.all([
+        const [newerPoItem, currentProd] = await Promise.all([
           tx.purchaseItem.findFirst({
             where: {
               productId: item.productId,
@@ -496,15 +587,11 @@ export async function cancelPurchaseOrder(id: string, user: AuthUser) {
           }),
           tx.product.findFirst({
             where: { id: item.productId, storeId: user.storeId },
-            select: { costPrice: true },
+            select: { costPrice: true, batchNumber: true, expiryDate: true },
           }),
         ]);
 
-        if (
-          !newerPoItem &&
-          currentProdCost &&
-          Math.abs(toNumber(currentProdCost.costPrice) - toNumber(item.unitCost)) < 0.005
-        ) {
+        if (!newerPoItem && currentProd) {
           const prevPoItem = await tx.purchaseItem.findFirst({
             where: {
               productId: item.productId,
@@ -516,12 +603,41 @@ export async function cancelPurchaseOrder(id: string, user: AuthUser) {
               },
             },
             orderBy: { purchaseOrder: { createdAt: 'desc' } },
-            select: { unitCost: true },
+            select: { unitCost: true, batchNumber: true, expiryDate: true },
           });
-          if (prevPoItem) {
+          const snap = prevSnapshotsMap?.[item.productId];
+          const expectedAppliedCost =
+            typeof snap?.appliedCostPrice === 'number'
+              ? snap.appliedCostPrice
+              : toNumber(item.unitCost);
+          const revertData: Record<string, unknown> = {};
+
+          if (
+            expectedAppliedCost > 0 &&
+            Math.abs(toNumber(currentProd.costPrice) - expectedAppliedCost) < 0.005
+          ) {
+            if (prevPoItem && toNumber(prevPoItem.unitCost) > 0) {
+              revertData.costPrice = prevPoItem.unitCost;
+            } else if (typeof snap?.costPrice === 'number') {
+              revertData.costPrice = roundMoney(snap.costPrice);
+            }
+          }
+          if (item.batchNumber && currentProd.batchNumber === item.batchNumber) {
+            revertData.batchNumber = prevPoItem?.batchNumber ?? snap?.batchNumber ?? null;
+          }
+          if (
+            item.expiryDate &&
+            currentProd.expiryDate &&
+            currentProd.expiryDate.getTime() === item.expiryDate.getTime()
+          ) {
+            revertData.expiryDate =
+              prevPoItem?.expiryDate ?? (snap?.expiryDate ? new Date(snap.expiryDate) : null);
+          }
+
+          if (Object.keys(revertData).length > 0) {
             await tx.product.update({
               where: { id: item.productId },
-              data: { costPrice: prevPoItem.unitCost },
+              data: revertData,
             });
           }
         }
@@ -603,29 +719,9 @@ export async function cancelPurchaseOrder(id: string, user: AuthUser) {
       }
 
       let reversedOpenDrawerMovement = false;
-      let originalDrawerShiftClosed = false;
-      const drawerMovementId =
-        metaObj && typeof metaObj.cashDrawerMovementId === 'string'
-          ? metaObj.cashDrawerMovementId
-          : null;
-      if (drawerMovementId) {
-        const linkedMovement = await tx.cashDrawerMovement.findFirst({
-          where: { id: drawerMovementId, storeId: user.storeId },
-          select: { id: true, shiftId: true },
-        });
-        if (linkedMovement?.shiftId) {
-          await tx.$executeRaw`SELECT 1 FROM "Shift" WHERE "id" = ${linkedMovement.shiftId} AND "storeId" = ${user.storeId} FOR UPDATE`;
-          const linkedShift = await tx.shift.findFirst({
-            where: { id: linkedMovement.shiftId, storeId: user.storeId },
-            select: { id: true, status: true },
-          });
-          if (linkedShift && linkedShift.status === 'OPEN') {
-            await tx.cashDrawerMovement.delete({ where: { id: linkedMovement.id } });
-            reversedOpenDrawerMovement = true;
-          } else if (linkedShift) {
-            originalDrawerShiftClosed = true;
-          }
-        }
+      if (linkedOpenDrawerMovementId) {
+        await tx.cashDrawerMovement.delete({ where: { id: linkedOpenDrawerMovementId } });
+        reversedOpenDrawerMovement = true;
       }
 
       const updatedPo = await tx.purchaseOrder.findUniqueOrThrow({
@@ -658,7 +754,6 @@ export async function cancelPurchaseOrder(id: string, user: AuthUser) {
             reallocatedRepayment: repaidCreditOnPo,
             reversedUpfrontSupplierPayment,
             reversedOpenDrawerMovement,
-            originalDrawerShiftClosed,
           },
         },
         tx

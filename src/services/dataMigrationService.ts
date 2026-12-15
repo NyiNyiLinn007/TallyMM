@@ -298,6 +298,20 @@ export async function processMigrationImport(
           'CAPABILITY_DENIED'
         );
       }
+      if (
+        sheetKey === 'Sales' &&
+        !hasCapability(operator.store.permissions, 'processRefundVoid', false) &&
+        sheetRows.some((r) => {
+          const st = String(r.status ?? '').trim().toUpperCase();
+          return st === 'VOIDED' || st === 'REFUNDED' || st === 'PARTIALLY_REFUNDED';
+        })
+      ) {
+        throw new ApiError(
+          'Importing VOIDED, REFUNDED, or PARTIALLY_REFUNDED sales requires the processRefundVoid capability.',
+          403,
+          'CAPABILITY_DENIED'
+        );
+      }
     }
   }
 

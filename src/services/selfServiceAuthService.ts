@@ -88,82 +88,6 @@ export async function registerSelfServiceAccount(
   const hashedPassword = await bcrypt.hash(input.password, 10);
   const now = new Date();
 
-  const existingUser = await prisma.user.findUnique({
-    where: { email },
-    select: {
-      id: true,
-      emailVerifiedAt: true,
-      lastLoginAt: true,
-      isPlatformAdmin: true,
-      createdAt: true,
-      storeMemberships: {
-        select: {
-          store: {
-            select: {
-              id: true,
-              _count: {
-                select: {
-                  members: true,
-                  sales: true,
-                  products: true,
-                  subscriptionInvoices: true,
-                  subscriptionRequests: true,
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-
-  if (existingUser) {
-    if (existingUser.emailVerifiedAt) {
-      throw new ApiError(
-        'An account with this email already exists. Please sign in instead.',
-        409,
-        'EMAIL_ALREADY_EXISTS'
-      );
-    }
-
-    // Reclaim abandoned/squatted unverified signups older than 24h that have zero logins or store activity (H-3)
-    const isStaleUntouchedSignup =
-      !existingUser.isPlatformAdmin &&
-      existingUser.lastLoginAt === null &&
-      now.getTime() - existingUser.createdAt.getTime() >= STALE_UNVERIFIED_SIGNUP_MS &&
-      existingUser.storeMemberships.every(
-        (m) =>
-          m.store._count.members <= 1 &&
-          m.store._count.sales === 0 &&
-          m.store._count.products === 0 &&
-          m.store._count.subscriptionInvoices === 0 &&
-          m.store._count.subscriptionRequests === 0
-      );
-
-    if (!isStaleUntouchedSignup) {
-      throw new ApiError(
-        'An unverified account with this email already exists. Please verify your email with your OTP code or use Forgot Password to claim it.',
-        409,
-        'EMAIL_PENDING_VERIFICATION'
-      );
-    }
-
-    const staleStoreIds = existingUser.storeMemberships.map((m) => m.store.id);
-    await prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: existingUser.id },
-        data: { defaultStoreId: null },
-      });
-      await tx.storeMember.deleteMany({ where: { userId: existingUser.id } });
-      if (staleStoreIds.length > 0) {
-        await tx.settings.deleteMany({ where: { storeId: { in: staleStoreIds } } });
-        await tx.storeRole.deleteMany({ where: { storeId: { in: staleStoreIds } } });
-        await tx.store.deleteMany({ where: { id: { in: staleStoreIds } } });
-      }
-      await tx.user.delete({ where: { id: existingUser.id } });
-    });
-  }
-
   const trialPlanCodeCandidate = platform.defaultTrialPlanCode || 'PRO';
   const trialPlanRow = await getPlanConfig(trialPlanCodeCandidate, { bypassCache: true });
   const trialDays = Math.max(0, platform.defaultTrialDays);
@@ -178,25 +102,102 @@ export async function registerSelfServiceAccount(
   const trialEndsAt = hasTrial ? new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000) : null;
   const requireEmailVerification = platform.requireEmailVerification;
 
-  await prisma.$transaction(async (tx) => {
-    const user = await tx.user.create({
-      data: {
-        name: fullName,
-        email,
-        password: hashedPassword,
-        role: 'ADMIN',
-        phone,
-        isActive: true,
-        isPlatformAdmin: false,
-        emailVerifiedAt: requireEmailVerification ? null : now,
-      },
-    });
+  // Retry slug collisions OUTSIDE prisma.$transaction so PostgreSQL 25P02 aborted-tx errors never occur
+  let registered = false;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidateSlug = slugifyStoreName(shopName);
+    try {
+      await prisma.$transaction(async (tx) => {
+        // Lock existing user row (if any) to prevent TOCTOU race on stale unverified signup reclamation
+        await tx.$executeRaw`SELECT 1 FROM "User" WHERE "email" = ${email} FOR UPDATE`;
+        const existingUser = await tx.user.findUnique({
+          where: { email },
+          select: {
+            id: true,
+            emailVerifiedAt: true,
+            lastLoginAt: true,
+            isPlatformAdmin: true,
+            createdAt: true,
+            storeMemberships: {
+              select: {
+                store: {
+                  select: {
+                    id: true,
+                    _count: {
+                      select: {
+                        members: true,
+                        sales: true,
+                        products: true,
+                        subscriptionInvoices: true,
+                        subscriptionRequests: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
 
-    let store: { id: string } | null = null;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const candidateSlug = slugifyStoreName(shopName);
-      try {
-        store = await tx.store.create({
+        if (existingUser) {
+          if (existingUser.emailVerifiedAt) {
+            throw new ApiError(
+              'An account with this email already exists. Please sign in instead.',
+              409,
+              'EMAIL_ALREADY_EXISTS'
+            );
+          }
+
+          // Reclaim abandoned/squatted unverified signups older than 24h that have zero logins or store activity (H-3)
+          const isStaleUntouchedSignup =
+            !existingUser.isPlatformAdmin &&
+            existingUser.lastLoginAt === null &&
+            now.getTime() - existingUser.createdAt.getTime() >= STALE_UNVERIFIED_SIGNUP_MS &&
+            existingUser.storeMemberships.every(
+              (m) =>
+                m.store._count.members <= 1 &&
+                m.store._count.sales === 0 &&
+                m.store._count.products === 0 &&
+                m.store._count.subscriptionInvoices === 0 &&
+                m.store._count.subscriptionRequests === 0
+            );
+
+          if (!isStaleUntouchedSignup) {
+            throw new ApiError(
+              'An unverified account with this email already exists. Please verify your email with your OTP code or use Forgot Password to claim it.',
+              409,
+              'EMAIL_PENDING_VERIFICATION'
+            );
+          }
+
+          const staleStoreIds = existingUser.storeMemberships.map((m) => m.store.id);
+          await tx.user.update({
+            where: { id: existingUser.id },
+            data: { defaultStoreId: null },
+          });
+          await tx.storeMember.deleteMany({ where: { userId: existingUser.id } });
+          if (staleStoreIds.length > 0) {
+            await tx.settings.deleteMany({ where: { storeId: { in: staleStoreIds } } });
+            await tx.storeRole.deleteMany({ where: { storeId: { in: staleStoreIds } } });
+            await tx.store.deleteMany({ where: { id: { in: staleStoreIds } } });
+          }
+          await tx.user.delete({ where: { id: existingUser.id } });
+        }
+
+        const user = await tx.user.create({
+          data: {
+            name: fullName,
+            email,
+            password: hashedPassword,
+            role: 'ADMIN',
+            phone,
+            isActive: true,
+            isPlatformAdmin: false,
+            emailVerifiedAt: requireEmailVerification ? null : now,
+          },
+        });
+
+        const store = await tx.store.create({
           data: {
             name: shopName,
             slug: candidateSlug,
@@ -211,77 +212,95 @@ export async function registerSelfServiceAccount(
           },
           select: { id: true },
         });
-        break;
-      } catch (err) {
-        const isUniqueClash =
-          typeof err === 'object' &&
-          err !== null &&
-          'code' in err &&
-          (err as { code?: string }).code === 'P2002';
-        if (isUniqueClash && attempt < 4) continue;
-        throw err;
-      }
-    }
-    if (!store) {
-      throw new ApiError('Failed to allocate a unique store slug', 500);
-    }
 
-    await tx.settings.create({
-      data: {
-        storeId: store.id,
-        businessName: shopName,
-        businessNameMm: shopName,
-        phone,
-        taxRate: 0,
-        currencySymbol: 'K',
-      },
-    });
+        await tx.settings.create({
+          data: {
+            storeId: store.id,
+            businessName: shopName,
+            businessNameMm: shopName,
+            phone,
+            taxRate: 0,
+            currencySymbol: 'K',
+          },
+        });
 
-    const roleSeeds = buildDefaultStoreRolesSeed(store.id);
-    let ownerRoleId = '';
-    for (const seed of roleSeeds) {
-      const createdRole = await tx.storeRole.create({
-        data: {
-          storeId: seed.storeId,
-          name: seed.name,
-          description: seed.description,
-          systemKey: seed.systemKey,
-          permissions: seed.permissions as unknown as object,
-        },
+        const roleSeeds = buildDefaultStoreRolesSeed(store.id);
+        let ownerRoleId = '';
+        for (const seed of roleSeeds) {
+          const createdRole = await tx.storeRole.create({
+            data: {
+              storeId: seed.storeId,
+              name: seed.name,
+              description: seed.description,
+              systemKey: seed.systemKey,
+              permissions: seed.permissions as unknown as object,
+            },
+          });
+          if (seed.systemKey === 'OWNER') {
+            ownerRoleId = createdRole.id;
+          }
+        }
+
+        await tx.storeMember.create({
+          data: {
+            storeId: store.id,
+            userId: user.id,
+            storeRoleId: ownerRoleId,
+            isOwner: true,
+            isActive: true,
+          },
+        });
+
+        await tx.user.update({
+          where: { id: user.id },
+          data: { defaultStoreId: store.id },
+        });
       });
-      if (seed.systemKey === 'OWNER') {
-        ownerRoleId = createdRole.id;
+      registered = true;
+      break;
+    } catch (err) {
+      const prismaErr = err as { code?: string; meta?: { target?: string[] | string } };
+      if (prismaErr?.code === 'P2002') {
+        const targetStr = Array.isArray(prismaErr.meta?.target)
+          ? prismaErr.meta.target.join(',')
+          : String(prismaErr.meta?.target ?? '');
+        if (/slug/i.test(targetStr) && attempt < 4) {
+          continue;
+        }
+        if (/email/i.test(targetStr)) {
+          throw new ApiError(
+            'An account with this email already exists. Please sign in or verify your email.',
+            409,
+            'EMAIL_ALREADY_EXISTS'
+          );
+        }
       }
+      throw err;
     }
-
-    await tx.storeMember.create({
-      data: {
-        storeId: store.id,
-        userId: user.id,
-        storeRoleId: ownerRoleId,
-        isOwner: true,
-        isActive: true,
-      },
-    });
-
-    await tx.user.update({
-      where: { id: user.id },
-      data: { defaultStoreId: store.id },
-    });
-  });
+  }
+  if (!registered) {
+    throw new ApiError('Failed to allocate a unique store slug. Please try again.', 500);
+  }
 
   let otpResult:
     | { maskedEmail: string; expiresInMinutes: number; cooldownSeconds: number; devCode?: string }
     | null = null;
+  let emailDeliveryFailed = false;
 
   if (requireEmailVerification) {
-    otpResult = await issueVerificationOtp({
-      email,
-      purpose: 'EMAIL_VERIFY',
-      recipientName: fullName,
-      clientIp,
-      skipCooldown: true,
-    });
+    try {
+      otpResult = await issueVerificationOtp({
+        email,
+        purpose: 'EMAIL_VERIFY',
+        recipientName: fullName,
+        clientIp,
+        skipCooldown: true,
+      });
+    } catch (mailError) {
+      // Account is already provisioned; let UI navigate to /verify-email so user can tap Resend OTP cleanly
+      console.error('[registerSelfServiceAccount] Initial OTP email send failed:', mailError);
+      emailDeliveryFailed = true;
+    }
   }
 
   return {
@@ -290,6 +309,7 @@ export async function registerSelfServiceAccount(
     maskedEmail: otpResult?.maskedEmail ?? maskEmailAddress(email),
     trialPlanCode: assignedPlanCode,
     trialDays: hasTrial ? trialDays : 0,
+    ...(emailDeliveryFailed ? { emailDeliveryFailed: true } : {}),
     ...(otpResult?.devCode ? { devCode: otpResult.devCode } : {}),
   };
 }

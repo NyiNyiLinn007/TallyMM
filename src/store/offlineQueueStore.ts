@@ -36,6 +36,9 @@ export interface QueuedSalePayload {
 
 export interface FailedQueuedSale extends QueuedSalePayload {
   errorMessage: string;
+  errorCode?: string | null;
+  suggestedTotal?: number | null;
+  canReconcileShift?: boolean;
   failedAt: string;
 }
 
@@ -57,6 +60,8 @@ interface OfflineQueueState {
   enqueueSale: (sale: QueuedSalePayload) => void;
   removeQueuedSale: (clientSaleId: string) => void;
   retryFailedSale: (clientSaleId: string) => void;
+  acceptUpdatedTotalAndRetry: (clientSaleId: string) => void;
+  reconcileOfflineShiftAndRetry: (clientSaleId: string) => void;
   discardFailedSale: (clientSaleId: string) => void;
   syncAllQueuedSales: () => Promise<SyncQueueResult>;
 }
@@ -183,9 +188,112 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
         set((state) => {
           const target = state.failedSales.find((f) => f.clientSaleId === clientSaleId);
           if (!target) return state;
-          const { errorMessage: _err, failedAt: _at, ...rest } = target;
+          const {
+            errorMessage: _err,
+            errorCode: _code,
+            suggestedTotal: _total,
+            canReconcileShift: _reconcile,
+            failedAt: _at,
+            ...rest
+          } = target;
           const nextFailed = state.failedSales.filter((f) => f.clientSaleId !== clientSaleId);
           const nextQueued = [...state.queuedSales, rest];
+          syncStoreQueueBucket(state.scopeKey ?? state.storeId, nextQueued, nextFailed);
+          return {
+            failedSales: nextFailed,
+            queuedSales: nextQueued,
+          };
+        });
+      },
+
+      acceptUpdatedTotalAndRetry: (clientSaleId) => {
+        set((state) => {
+          const target = state.failedSales.find((f) => f.clientSaleId === clientSaleId);
+          if (!target || typeof target.suggestedTotal !== 'number') return state;
+          const nextTotal = Math.max(0, Math.round(target.suggestedTotal));
+          const method = String(target.payload.paymentMethod || '');
+          const nextPayload: Record<string, unknown> = {
+            ...target.payload,
+            expectedTotalAmount: nextTotal,
+          };
+          if (method === 'CASH') {
+            const prevPaid = Number(target.payload.paidAmount || 0);
+            nextPayload.paidAmount = Math.max(prevPaid, nextTotal);
+          } else if (method === 'CARD' || method === 'MOBILE_BANKING') {
+            nextPayload.paidAmount = nextTotal;
+          } else if (method === 'CREDIT') {
+            const prevPaid = Number(target.payload.paidAmount || 0);
+            nextPayload.paidAmount = Math.min(prevPaid, nextTotal);
+          } else if (method === 'SPLIT' && Array.isArray(target.payload.payments)) {
+            const legs = (
+              target.payload.payments as Array<{ method: string; amount: number; reference?: string | null }>
+            ).map((l) => ({ ...l }));
+            const legSum = legs.reduce((sum, l) => sum + Math.round(Number(l.amount) || 0), 0);
+            const delta = nextTotal - legSum;
+            if (delta !== 0 && legs.length > 0) {
+              const cashIdx = legs.findIndex((l) => l.method === 'CASH');
+              const adjustIdx = cashIdx >= 0 ? cashIdx : legs.length - 1;
+              legs[adjustIdx].amount = Math.max(0, Math.round(Number(legs[adjustIdx].amount) || 0) + delta);
+              nextPayload.payments = legs.filter((l) => l.amount > 0);
+              const nonCreditSum = legs
+                .filter((l) => l.method !== 'CREDIT')
+                .reduce((sum, l) => sum + l.amount, 0);
+              nextPayload.paidAmount = nonCreditSum;
+            }
+          }
+          const {
+            errorMessage: _err,
+            errorCode: _code,
+            suggestedTotal: _total,
+            canReconcileShift: _reconcile,
+            failedAt: _at,
+            ...rest
+          } = target;
+          const updatedItem: QueuedSalePayload = {
+            ...rest,
+            lastError: null,
+            payload: nextPayload,
+            previewReceipt: {
+              ...rest.previewReceipt,
+              totalAmount: nextTotal,
+              paidAmount:
+                typeof nextPayload.paidAmount === 'number'
+                  ? nextPayload.paidAmount
+                  : rest.previewReceipt.paidAmount,
+            },
+          };
+          const nextFailed = state.failedSales.filter((f) => f.clientSaleId !== clientSaleId);
+          const nextQueued = [...state.queuedSales, updatedItem];
+          syncStoreQueueBucket(state.scopeKey ?? state.storeId, nextQueued, nextFailed);
+          return {
+            failedSales: nextFailed,
+            queuedSales: nextQueued,
+          };
+        });
+      },
+
+      reconcileOfflineShiftAndRetry: (clientSaleId) => {
+        set((state) => {
+          const target = state.failedSales.find((f) => f.clientSaleId === clientSaleId);
+          if (!target) return state;
+          const {
+            errorMessage: _err,
+            errorCode: _code,
+            suggestedTotal: _total,
+            canReconcileShift: _reconcile,
+            failedAt: _at,
+            ...rest
+          } = target;
+          const updatedItem: QueuedSalePayload = {
+            ...rest,
+            lastError: null,
+            payload: {
+              ...rest.payload,
+              allowCurrentShiftReconcile: true,
+            },
+          };
+          const nextFailed = state.failedSales.filter((f) => f.clientSaleId !== clientSaleId);
+          const nextQueued = [...state.queuedSales, updatedItem];
           syncStoreQueueBucket(state.scopeKey ?? state.storeId, nextQueued, nextFailed);
           return {
             failedSales: nextFailed,
@@ -289,10 +397,18 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
               } else {
                 let errMsg = `HTTP ${res.status}`;
                 let errCode = '';
+                let suggestedTotal: number | null = null;
+                let canReconcileShift = false;
                 try {
                   const errBody = await res.json();
                   if (errBody?.error) errMsg = String(errBody.error);
                   if (errBody?.code) errCode = String(errBody.code);
+                  if (typeof errBody?.meta?.currentTotal === 'number') {
+                    suggestedTotal = errBody.meta.currentTotal;
+                  }
+                  if (typeof errBody?.meta?.canReconcile === 'boolean') {
+                    canReconcileShift = errBody.meta.canReconcile;
+                  }
                 } catch {
                   // keep HTTP status fallback
                 }
@@ -302,6 +418,7 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
                   res.status === 409 &&
                   errCode !== 'STORE_MISMATCH' &&
                   (errCode === 'ORDER_TOTAL_CHANGED' ||
+                    errCode === 'OFFLINE_SHIFT_CLOSED' ||
                     errCode === 'CLIENT_SALE_ID_CONFLICT' ||
                     /quotation/i.test(errMsg) ||
                     /order total changed/i.test(errMsg) ||
@@ -335,6 +452,9 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
                           ...item,
                           lastError: errMsg,
                           errorMessage: errMsg,
+                          errorCode: errCode || null,
+                          suggestedTotal,
+                          canReconcileShift,
                           failedAt: new Date().toISOString(),
                         },
                         ...curr.failedSales.filter((f) => f.clientSaleId !== item.clientSaleId),
@@ -383,6 +503,9 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
                         ...item,
                         lastError: errMsg,
                         errorMessage: errMsg,
+                        errorCode: errCode || null,
+                        suggestedTotal,
+                        canReconcileShift,
                         failedAt: new Date().toISOString(),
                       },
                       ...curr.failedSales.filter((f) => f.clientSaleId !== item.clientSaleId),

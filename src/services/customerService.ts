@@ -8,6 +8,7 @@ import {
 } from '@/lib/permissions';
 import { assertPlanFeature } from '@/lib/plans';
 import { roundMoney, serializePrismaData, toNumber } from '@/lib/number';
+import { roundMmk } from '@/lib/saleCalculator';
 import type {
   CreateCustomerInput,
   RepayCustomerDebtInput,
@@ -55,7 +56,7 @@ export async function listCustomers(
       }
     : { storeId: user.storeId };
 
-  if (!canViewCustomers || user.store.roleSystemKey === 'CASHIER') {
+  if (!canViewCustomers) {
     const customers = await prisma.customer.findMany({
       where,
       select: {
@@ -261,8 +262,14 @@ export async function getCustomerById(id: string, user: AuthUser) {
     throw new ApiError('Customer not found', 404);
   }
 
+  const canViewCustomers = hasModulePermission(
+    user.store.permissions,
+    'customers',
+    'view',
+    user.store.isOwner
+  );
   const serialized = serializePrismaData(customer);
-  if (user.store.roleSystemKey === 'CASHIER' && !canViewAllSales) {
+  if (!canViewCustomers && !canViewAllSales) {
     return {
       ...serialized,
       email: null,
@@ -375,7 +382,10 @@ export async function repayCustomerDebt(
   input: RepayCustomerDebtInput,
   user: AuthUser
 ) {
-  const amount = roundMoney(input.amount);
+  const amount = roundMmk(input.amount);
+  if (amount <= 0) {
+    throw new ApiError('Repayment amount must be at least 1 K', 400);
+  }
   const cleanRef = input.reference?.trim() || null;
 
   if (input.method !== 'CASH' && !cleanRef) {
@@ -766,11 +776,21 @@ export async function reconcileStoreCustomerCredits(user: AuthUser) {
           }
         }
 
-        let trueCreditBalance = 0;
+        const currentBalance = roundMoney(toNumber(customer.creditBalance));
+        const storedSaleDueTotal = roundMoney(
+          customer.sales.reduce((sum, s) => sum + Math.max(0, toNumber(s.dueAmount)), 0)
+        );
+        // Preserve migrated/unlinked opening balances that exist outside POS Sale rows
+        const impliedOpeningBalance = Math.max(
+          0,
+          roundMoney(currentBalance - storedSaleDueTotal)
+        );
+
+        let expectedSaleDueTotal = 0;
         for (const sale of customer.sales) {
           const isActive = sale.status === 'COMPLETED' || sale.status === 'PARTIALLY_REFUNDED';
           const expectedDue = isActive ? roundMoney(saleDueMap.get(sale.id) ?? 0) : 0;
-          trueCreditBalance = roundMoney(trueCreditBalance + expectedDue);
+          expectedSaleDueTotal = roundMoney(expectedSaleDueTotal + expectedDue);
 
           if (isActive) {
             const origCredit = origCreditBySale.get(sale.id) ?? 0;
@@ -815,9 +835,13 @@ export async function reconcileStoreCustomerCredits(user: AuthUser) {
           }
         }
 
+        const trueCreditBalance =
+          customer.sales.length === 0
+            ? Math.max(0, currentBalance)
+            : roundMoney(impliedOpeningBalance + expectedSaleDueTotal);
+
         totalOutstandingCredit = roundMoney(totalOutstandingCredit + trueCreditBalance);
 
-        const currentBalance = roundMoney(toNumber(customer.creditBalance));
         const hasZeroLimitBug =
           customer.creditLimit !== null && toNumber(customer.creditLimit) === 0;
 

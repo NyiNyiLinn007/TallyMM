@@ -39,6 +39,7 @@ export function usePOSSessionSync({
     useState<EvaluablePromotion[]>(initialPromotions);
   const [isOnline, setIsOnline] = useState(true);
   const [hasOpenShift, setHasOpenShift] = useState<boolean | null>(null);
+  const [activeShiftId, setActiveShiftId] = useState<string | null>(null);
 
   // Sync when server re-renders with fresh data (e.g., inventory adjustments & loyalty settings)
   useEffect(() => {
@@ -149,7 +150,10 @@ export function usePOSSessionSync({
         return response.json();
       })
       .then((data) => {
-        if (active && data) setHasOpenShift(Boolean(data.current));
+        if (active && data) {
+          setHasOpenShift(Boolean(data.current));
+          setActiveShiftId(typeof data.current?.id === 'string' ? data.current.id : null);
+        }
       })
       .catch(() => {
         // The API remains the final authority; keep payment available if the status check is unavailable.
@@ -232,6 +236,7 @@ export function usePOSSessionSync({
     activePromotions,
     isOnline,
     hasOpenShift,
+    activeShiftId,
     refreshActivePromotions,
     handleRunQueueSync,
     commitSaleLocally,

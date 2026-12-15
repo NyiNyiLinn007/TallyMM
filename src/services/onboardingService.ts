@@ -177,40 +177,31 @@ export async function clearSampleDemoData(user: AuthUser) {
     const demoSkus = DEMO_PRODUCTS.map((p) => p.sku);
     const demoSlugs = DEMO_CATEGORIES.map((c) => c.slug);
 
-    const [demoProducts, existingDemoCats] = await Promise.all([
-      tx.product.findMany({
-        where: { storeId: user.storeId, sku: { in: demoSkus } },
-        select: {
-          id: true,
-          _count: {
-            select: {
-              saleItems: true,
-              purchaseItems: true,
-              quotationItems: true,
-              stocktakeItems: true,
-            },
+    const demoProducts = await tx.product.findMany({
+      where: { storeId: user.storeId, sku: { in: demoSkus } },
+      select: {
+        id: true,
+        _count: {
+          select: {
+            saleItems: true,
+            purchaseItems: true,
+            quotationItems: true,
+            stocktakeItems: true,
+            productUnits: true,
           },
         },
-      }),
-      tx.category.findMany({
-        where: { storeId: user.storeId, slug: { in: demoSlugs } },
-        select: { id: true },
-      }),
-    ]);
+      },
+    });
 
-    // CRITICAL (C-7): Deactivate any Promotion referencing demo products or demo categories BEFORE
-    // deleting them, preventing PostgreSQL ON DELETE SET NULL from turning them into store-wide promos!
+    // CRITICAL (C-7): Deactivate promotions referencing demo products BEFORE deleting/archiving them
+    // so PostgreSQL ON DELETE SET NULL cannot widen product-scoped promos to store-wide.
     const demoProductIds = demoProducts.map((p) => p.id);
-    const demoCategoryIds = existingDemoCats.map((c) => c.id);
-    const promoOrClauses: Array<{ productId?: { in: string[] }; categoryId?: { in: string[] } }> = [];
-    if (demoProductIds.length > 0) promoOrClauses.push({ productId: { in: demoProductIds } });
-    if (demoCategoryIds.length > 0) promoOrClauses.push({ categoryId: { in: demoCategoryIds } });
-    if (promoOrClauses.length > 0) {
+    if (demoProductIds.length > 0) {
       await tx.promotion.updateMany({
         where: {
           storeId: user.storeId,
           isActive: true,
-          OR: promoOrClauses,
+          productId: { in: demoProductIds },
         },
         data: { isActive: false },
       });
@@ -224,7 +215,8 @@ export async function clearSampleDemoData(user: AuthUser) {
         p._count.saleItems > 0 ||
         p._count.purchaseItems > 0 ||
         p._count.quotationItems > 0 ||
-        p._count.stocktakeItems > 0;
+        p._count.stocktakeItems > 0 ||
+        p._count.productUnits > 0;
 
       if (hasHistory) {
         await tx.product.update({ where: { id: p.id }, data: { isActive: false } });
@@ -236,17 +228,27 @@ export async function clearSampleDemoData(user: AuthUser) {
       }
     }
 
-    // Remove empty demo categories
+    // Remove ONLY empty demo categories, and deactivate promotions ONLY on categories actually being deleted
+    // (preserving real promotions attached to demo categories that now hold real store products).
     const demoCats = await tx.category.findMany({
       where: { storeId: user.storeId, slug: { in: demoSlugs } },
       select: { id: true, _count: { select: { products: true } } },
     });
+    const emptyDemoCatIds = demoCats.filter((c) => c._count.products === 0).map((c) => c.id);
+    if (emptyDemoCatIds.length > 0) {
+      await tx.promotion.updateMany({
+        where: {
+          storeId: user.storeId,
+          isActive: true,
+          categoryId: { in: emptyDemoCatIds },
+        },
+        data: { isActive: false },
+      });
+    }
     let deletedCategories = 0;
-    for (const c of demoCats) {
-      if (c._count.products === 0) {
-        await tx.category.delete({ where: { id: c.id } });
-        deletedCategories += 1;
-      }
+    for (const catId of emptyDemoCatIds) {
+      await tx.category.delete({ where: { id: catId } });
+      deletedCategories += 1;
     }
 
     // Remove untouched demo customers (preserving any customer with sales, payments, quotes, credit, or loyalty)

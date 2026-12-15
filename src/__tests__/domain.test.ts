@@ -29,16 +29,20 @@ import {
   DataMigrationError,
   createDataMigrationWorkbook,
   parseDataMigrationWorkbook,
+  parseMigrationDateValue,
   validatePurchaseOrderAmounts,
   validateXlsxContainer,
   workbookBuffer,
 } from '@/lib/dataMigration';
 import { MEDIA_OMITTED_MARKER, sanitizeFormulaText } from '@/lib/dataMigrationWorkbook';
 import {
+  calculateSinglePromotionDiscount,
+  computePromoAwarePartialRefund,
   evaluateBestPromotion,
   type EvaluablePromotion,
   type PromoCartLine,
 } from '@/lib/promotionEngine';
+import { buildPosCartFromQuotation } from '@/components/quotations/quotationHelpers';
 import { calculateMyanmarAgeDays, getAgingBucketKey } from '@/services/agingService';
 import {
   calculateLineAmounts,
@@ -1837,5 +1841,316 @@ describe('Audit v2 Critical & High Regressions', () => {
       numericValue: 1,
       isEmpty: false,
     });
+  });
+
+  it('normalizes multi-unit BUY_X_GET_Y into base units, scales FIXED_OFF with cart discount, and deterministically breaks promo ties', () => {
+    const b2g2: EvaluablePromotion = {
+      id: 'b2g2',
+      name: 'Buy 2 Get 2',
+      code: null,
+      type: 'BUY_X_GET_Y',
+      discountValue: 0,
+      buyQty: 2,
+      getQty: 2,
+      categoryId: 'cat-drinks',
+      startDate: '2026-01-01T00:00:00Z',
+      endDate: '2027-01-01T00:00:00Z',
+      isActive: true,
+    };
+
+    // Exploit prevention: 1 loose can (1,000 K) + 3 x 24-can cartons (24,000 K each = 1,000 K/can)
+    // Total = 73 base cans -> floor(73/4)=18 bundles -> 36 free cans * 1,000 K = 36,000 K (NEVER 2 free 24,000 K cartons from 1 can!)
+    const mixedLines: PromoCartLine[] = [
+      { productId: 'p1', categoryId: 'cat-drinks', quantity: 1, unitFactor: 1, unitPrice: 1000, lineTotal: 1000 },
+      { productId: 'p1', categoryId: 'cat-drinks', quantity: 3, unitFactor: 24, unitPrice: 24000, lineTotal: 72000 },
+    ];
+    assert.equal(calculateSinglePromotionDiscount(mixedLines, b2g2), 36000);
+
+    // Volume carton works: 1 x 24-can carton qualifies for Buy 5 Get 1 -> floor(24/6)=4 free cans @ 1,000 K = 4,000 K
+    const b5g1: EvaluablePromotion = { ...b2g2, id: 'b5g1', buyQty: 5, getQty: 1 };
+    assert.equal(
+      calculateSinglePromotionDiscount(
+        [{ productId: 'p1', categoryId: 'cat-drinks', quantity: 1, unitFactor: 24, unitPrice: 24000, lineTotal: 24000 }],
+        b5g1
+      ),
+      4000
+    );
+
+    // Line-discounted BOGO uses net price per base unit (never double-discounts to 0 K)
+    const b1g1: EvaluablePromotion = { ...b2g2, id: 'b1g1', buyQty: 1, getQty: 1 };
+    assert.equal(
+      calculateSinglePromotionDiscount(
+        [{ productId: 'p1', categoryId: 'cat-drinks', quantity: 2, unitFactor: 1, unitPrice: 10000, lineTotal: 10000 }],
+        b1g1
+      ),
+      5000
+    );
+
+    // FIXED_OFF scales cap against post-cart-discount spend on eligible items
+    const fixedOff: EvaluablePromotion = {
+      id: 'fix',
+      name: '5000 Off Drinks',
+      code: null,
+      type: 'FIXED_OFF',
+      discountValue: 5000,
+      categoryId: 'cat-drinks',
+      startDate: '2026-01-01T00:00:00Z',
+      endDate: '2027-01-01T00:00:00Z',
+      isActive: true,
+    };
+    // Cart has 10,000 K drinks + 10,000 K snacks = 20,000 K; cart discount 14,000 K -> remaining 6,000 K -> drinks share = 3,000 K
+    assert.equal(
+      calculateSinglePromotionDiscount(
+        [
+          { productId: 'd1', categoryId: 'cat-drinks', quantity: 1, unitFactor: 1, unitPrice: 10000, lineTotal: 10000 },
+          { productId: 's1', categoryId: 'cat-snacks', quantity: 1, unitFactor: 1, unitPrice: 10000, lineTotal: 10000 },
+        ],
+        fixedOff,
+        14000
+      ),
+      3000
+    );
+
+    // Deterministic tie-breaking: unlimited promo beats usage-limited promo on exact tie; explicit promo code beats auto promo
+    const limitedAuto: EvaluablePromotion = {
+      id: 'p-lim',
+      name: 'Limited 1k',
+      code: null,
+      type: 'FIXED_OFF',
+      discountValue: 1000,
+      usageLimit: 10,
+      usedCount: 2,
+      startDate: '2026-01-01T00:00:00Z',
+      endDate: '2027-01-01T00:00:00Z',
+      isActive: true,
+    };
+    const unlimitedAuto: EvaluablePromotion = {
+      ...limitedAuto,
+      id: 'p-unlim',
+      name: 'Unlimited 1k',
+      usageLimit: null,
+      usedCount: 0,
+    };
+    const codePromo: EvaluablePromotion = {
+      ...limitedAuto,
+      id: 'p-code',
+      name: 'Code 1k',
+      code: 'SAVE1K',
+    };
+    const singleLine: PromoCartLine[] = [
+      { productId: 'd1', categoryId: 'cat-drinks', quantity: 1, unitFactor: 1, unitPrice: 10000, lineTotal: 10000 },
+    ];
+    const autoPick = evaluateBestPromotion(
+      singleLine,
+      [limitedAuto, unlimitedAuto],
+      null,
+      new Date('2026-06-01T00:00:00Z')
+    );
+    assert.equal(autoPick.best?.promotion.id, 'p-unlim');
+    const codePick = evaluateBestPromotion(
+      singleLine,
+      [unlimitedAuto, codePromo],
+      'save1k',
+      new Date('2026-06-01T00:00:00Z')
+    );
+    assert.equal(codePick.best?.promotion.id, 'p-code');
+  });
+
+  it('prevents scoped & threshold promo cash-drain exploits on partial refunds (computePromoAwarePartialRefund)', () => {
+    // 1. Scoped 50%-off Product A (10,000 -> 5,000) + full-price Product B (10,000) => paid 15,000 K total.
+    // Returning Product A must refund 5,000 K (NOT pro-rated 7,500 K!).
+    const scopedHalfOff: EvaluablePromotion = {
+      id: 'half-a',
+      name: '50% Off A',
+      code: null,
+      type: 'PERCENT_OFF',
+      discountValue: 50,
+      productId: 'prod-a',
+      startDate: '2026-01-01T00:00:00Z',
+      endDate: '2027-01-01T00:00:00Z',
+      isActive: true,
+    };
+    const refundA = computePromoAwarePartialRefund({
+      keptLines: [{ productId: 'prod-b', categoryId: 'c1', quantity: 1, unitFactor: 1, unitPrice: 10000, lineTotal: 10000 }],
+      originalNetLinesTotal: 20000,
+      currentSaleTotal: 15000,
+      originalPromotionDiscount: 5000,
+      originalOrderNonPromoDiscount: 0,
+      effectiveTaxMultiplier: 1,
+      promotion: scopedHalfOff,
+    });
+    assert.equal(refundA, 5000);
+
+    // 2. MIN_SPEND 50,000 -> 10,000 K off: bought 30,000 + 20,000 = 50,000, paid 40,000.
+    // Returning the 20,000 item drops kept spend to 30,000 (< 50,000 threshold -> promo lost!),
+    // so kept item owes 30,000 -> refund is 40,000 - 30,000 = 10,000 K (never lets customer keep 10k off below threshold!).
+    const minSpendPromo: EvaluablePromotion = {
+      id: 'min-50k',
+      name: 'Spend 50k Get 10k Off',
+      code: null,
+      type: 'MIN_SPEND_FIXED',
+      discountValue: 10000,
+      minSpend: 50000,
+      startDate: '2026-01-01T00:00:00Z',
+      endDate: '2027-01-01T00:00:00Z',
+      isActive: true,
+    };
+    const refundMinSpend = computePromoAwarePartialRefund({
+      keptLines: [{ productId: 'p-30k', categoryId: 'c1', quantity: 1, unitFactor: 1, unitPrice: 30000, lineTotal: 30000 }],
+      originalNetLinesTotal: 50000,
+      currentSaleTotal: 40000,
+      originalPromotionDiscount: 10000,
+      originalOrderNonPromoDiscount: 0,
+      effectiveTaxMultiplier: 1,
+      promotion: minSpendPromo,
+    });
+    assert.equal(refundMinSpend, 10000);
+  });
+
+  it('tracks multi-step SPLIT prior adjustments accurately in computeRefundSettlement & computeNetSalePaymentLegs', () => {
+    // Sale paid 50k CASH + 50k MOBILE_BANKING.
+    // Step 1 partial refund: 60k -> 50k CASH + 10k MOBILE_BANKING (stored as SPLIT adjustment 60k, drawer -50k).
+    // Step 2 partial refund: 40k -> remainingCashLeg = 0, remainingMobileLeg = 40k (NOT 50k!), settles cleanly via MOBILE_BANKING.
+    const step2 = computeRefundSettlement({
+      salePaymentMethod: 'SPLIT',
+      refundMethod: 'ORIGINAL',
+      refundAmount: 40000,
+      currentDue: 0,
+      payments: [
+        { method: 'CASH', amount: 50000, type: 'CHECKOUT' },
+        { method: 'MOBILE_BANKING', amount: 50000, type: 'CHECKOUT' },
+      ],
+      priorCashDrawerRefunds: 50000,
+      priorAdjustments: [{ amount: 60000, paymentMethod: 'SPLIT' }],
+    });
+    assert.equal(step2.remainingCashLeg, 0);
+    assert.equal(step2.remainingMobileLeg, 40000);
+    assert.equal(step2.cashRefundOut, 0);
+    assert.equal(step2.nonCashRefundOut, 40000);
+    assert.equal(step2.adjustmentPaymentMethod, 'MOBILE_BANKING');
+
+    // Report payment legs after Step 1 (net total = 40k): CASH drains to 0 first, MOBILE_BANKING holds 40k
+    const reportLegs = computeNetSalePaymentLegs(
+      'SPLIT',
+      40000,
+      [
+        { method: 'CASH', amount: 50000 },
+        { method: 'MOBILE_BANKING', amount: 50000 },
+      ],
+      [{ amount: 60000, paymentMethod: 'SPLIT' }]
+    );
+    assert.equal(reportLegs.get('CASH'), 0);
+    assert.equal(reportLegs.get('MOBILE_BANKING'), 40000);
+  });
+
+  it('parses timezone-less Excel dates in Myanmar UTC+6:30 and prorates quotation cart discounts on skipped inactive items', () => {
+    // Timezone-less date-only & evening timestamps parse in Asia/Yangon (+06:30)
+    const mmDate = parseMigrationDateValue('2026-04-15');
+    assert.equal(mmDate?.toISOString(), '2026-04-14T17:30:00.000Z');
+    const mmEvening = parseMigrationDateValue('2026-04-15 21:30:00');
+    assert.equal(mmEvening?.toISOString(), '2026-04-15T15:00:00.000Z');
+    // Explicit UTC ISO timestamp preserved untouched
+    const isoUtc = parseMigrationDateValue('2026-04-15T10:00:00.000Z');
+    assert.equal(isoUtc?.toISOString(), '2026-04-15T10:00:00.000Z');
+    // Invalid calendar dates rejected
+    assert.equal(parseMigrationDateValue('2026-02-30'), null);
+
+    // Quotation with 2 items (10,000 K active + 10,000 K inactive) & 2,000 K cart discount -> prorates to 1,000 K
+    // Also verifies fractional alt-unit factor (0.5 kg) matches cleanly (not skipped by > 1 check)
+    const built = buildPosCartFromQuotation(
+      {
+        id: 'qt-1',
+        quoteNumber: 'QT-20261215-0001',
+        customerId: null,
+        customerName: null,
+        customerPhone: null,
+        userId: 'u1',
+        subtotal: 20000,
+        discountAmount: 2000,
+        taxAmount: 0,
+        totalAmount: 18000,
+        status: 'SENT',
+        validUntil: '2027-01-01T00:00:00.000Z',
+        convertedSaleId: null,
+        notes: null,
+        createdAt: '2026-12-15T00:00:00.000Z',
+        updatedAt: '2026-12-15T00:00:00.000Z',
+        items: [
+          {
+            id: 'qi-1',
+            quotationId: 'qt-1',
+            productId: 'p-sugar',
+            quantity: 2,
+            unitName: 'half-bag',
+            unitFactor: 0.5,
+            unitPrice: 5000,
+            discount: 0,
+            total: 10000,
+          },
+          {
+            id: 'qi-2',
+            quotationId: 'qt-1',
+            productId: 'p-archived',
+            quantity: 1,
+            unitName: null,
+            unitFactor: 1,
+            unitPrice: 10000,
+            discount: 0,
+            total: 10000,
+          },
+        ],
+      },
+      [
+        {
+          id: 'p-sugar',
+          name: 'Sugar',
+          nameMm: null,
+          sku: 'SUG-1',
+          unit: 'kg',
+          categoryId: 'c1',
+          imageUrl: null,
+          sellingPrice: 10000,
+          stockQuantity: 10,
+          productUnits: [
+            {
+              id: 'u-half',
+              productId: 'p-sugar',
+              unitName: 'half-bag',
+              nameMm: null,
+              conversionFactor: 0.5,
+              sellingPrice: 5000,
+              barcode: null,
+            },
+          ],
+        },
+      ],
+      []
+    );
+    assert.equal(built.brokenUnits.length, 0);
+    assert.equal(built.skippedInactive.length, 1);
+    assert.equal(built.cartItems.length, 1);
+    assert.equal(built.cartItems[0].productUnitId, 'u-half');
+    assert.equal(built.effectiveCartDiscount, 1000);
+
+    // Offline shift binding & explicit refund shift schemas validate cleanly
+    assert.equal(
+      createSaleSchema.safeParse({
+        items: [{ productId: 'p1', quantity: 1 }],
+        paymentMethod: 'CASH',
+        paidAmount: 5000,
+        expectedShiftId: 'shift_123',
+        allowCurrentShiftReconcile: true,
+      }).success,
+      true
+    );
+    assert.equal(
+      updateSaleStatusSchema.safeParse({
+        status: 'REFUNDED',
+        reason: 'Customer returned defective unit',
+        refundMethod: 'CASH',
+        shiftId: 'shift_456',
+      }).success,
+      true
+    );
   });
 });

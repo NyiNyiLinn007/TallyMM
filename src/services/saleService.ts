@@ -12,7 +12,11 @@ import {
 } from '@/lib/saleCalculator';
 import { summarizeShiftCash } from '@/lib/shiftUtils';
 import { logAudit } from '@/services/auditService';
-import { evaluateBestPromotion, type EvaluablePromotion } from '@/lib/promotionEngine';
+import {
+  computePromoAwarePartialRefund,
+  evaluateBestPromotion,
+  type EvaluablePromotion,
+} from '@/lib/promotionEngine';
 import {
   getMyanmarDateCompact,
   isFractionalUnit,
@@ -247,6 +251,8 @@ export async function createSale(
     skipAutoPromotions,
     quotationId,
     expectedStoreId,
+    expectedShiftId,
+    allowCurrentShiftReconcile,
     clientSaleId,
     paymentReference,
     notes,
@@ -448,21 +454,25 @@ export async function createSale(
           let origQuoteNetSubtotal = 0;
 
           if (quotationId) {
+            // Lock Quotation row first to serialize concurrent conversion / edit races
+            await tx.$executeRaw`SELECT 1 FROM "Quotation" WHERE "id" = ${quotationId} AND "storeId" = ${user.storeId} FOR UPDATE`;
             const approvedQuote = await tx.quotation.findFirst({
               where: {
                 id: quotationId,
                 storeId: user.storeId,
-                status: { in: ['DRAFT', 'SENT', 'ACCEPTED'] },
-                createdAt: { lte: effectiveEvalTs },
-                validUntil: { gte: effectiveEvalTs },
+                status: { in: ['SENT', 'ACCEPTED'] },
+                createdAt: { lte: nowTs },
+                validUntil: { gte: nowTs },
               },
               select: {
                 id: true,
+                customerId: true,
                 discountAmount: true,
                 items: {
                   select: {
                     productId: true,
                     quantity: true,
+                    unitName: true,
                     unitFactor: true,
                     unitPrice: true,
                     discount: true,
@@ -472,14 +482,21 @@ export async function createSale(
             });
             if (!approvedQuote) {
               throw new ApiError(
-                'Quotation is expired, cancelled, or already converted to a sale',
+                'Quotation is draft, expired, cancelled, or already converted to a sale',
                 409
+              );
+            }
+            if (approvedQuote.customerId && customerId !== approvedQuote.customerId) {
+              throw new ApiError(
+                'This quotation is bound to a specific customer and cannot be converted for a different customer',
+                409,
+                'QUOTATION_CUSTOMER_MISMATCH'
               );
             }
             rawQuoteOverallDiscount = roundMmk(toNumber(approvedQuote.discountAmount));
             approvedQuotationBuckets = new Map<string, QuotedLineBucket[]>();
             for (const qItem of approvedQuote.items) {
-              const qKey = `${qItem.productId}:${roundQuantity(toNumber(qItem.unitFactor))}`;
+              const qKey = `${qItem.productId}:${roundQuantity(toNumber(qItem.unitFactor))}:${qItem.unitName ?? ''}`;
               const origQty = roundQuantity(toNumber(qItem.quantity));
               const qUnitPrice = roundMmk(toNumber(qItem.unitPrice));
               const qLineDiscount = roundMmk(toNumber(qItem.discount));
@@ -567,21 +584,30 @@ export async function createSale(
 
             const sellingPrice =
               item.unitPrice !== undefined ? roundMmk(item.unitPrice) : roundMmk(catalogPrice);
-            const quoteKey = `${product.id}:${roundQuantity(unitFactor)}`;
+            const quoteKey = `${product.id}:${roundQuantity(unitFactor)}:${unitName ?? ''}`;
             let matchesApprovedQuotePrice = false;
             let allowedQuoteLineDisc = 0;
-            const matchingBucket = approvedQuotationBuckets
-              ?.get(quoteKey)
-              ?.find((b) => b.unitPrice === sellingPrice && b.remainingQty >= qty - 1e-6);
-            if (matchingBucket) {
+            const matchingBuckets = (approvedQuotationBuckets?.get(quoteKey) ?? []).filter(
+              (b) => b.unitPrice === sellingPrice && b.remainingQty > 1e-6
+            );
+            const totalAvailableQuoteQty = roundQuantity(
+              matchingBuckets.reduce((sum, b) => sum + b.remainingQty, 0)
+            );
+            if (matchingBuckets.length > 0 && totalAvailableQuoteQty >= qty - 1e-6) {
               matchesApprovedQuotePrice = true;
-              allowedQuoteLineDisc =
-                matchingBucket.origQty > 0
-                  ? roundMmk((matchingBucket.lineDiscount * qty) / matchingBucket.origQty)
-                  : 0;
-              matchingBucket.remainingQty = roundQuantity(
-                Math.max(0, matchingBucket.remainingQty - qty)
-              );
+              let remainingToConsume = qty;
+              let rawAllowedDisc = 0;
+              for (const bucket of matchingBuckets) {
+                if (remainingToConsume <= 1e-6) break;
+                const take = roundQuantity(Math.min(bucket.remainingQty, remainingToConsume));
+                if (take <= 0) continue;
+                if (bucket.origQty > 0) {
+                  rawAllowedDisc += (bucket.lineDiscount * take) / bucket.origQty;
+                }
+                bucket.remainingQty = roundQuantity(Math.max(0, bucket.remainingQty - take));
+                remainingToConsume = roundQuantity(Math.max(0, remainingToConsume - take));
+              }
+              allowedQuoteLineDisc = roundMmk(rawAllowedDisc);
             }
 
             if (sellingPrice !== roundMmk(catalogPrice) && !matchesApprovedQuotePrice) {
@@ -694,6 +720,7 @@ export async function createSale(
                     startDate: { lte: effectiveEvalTs },
                     endDate: { gte: effectiveEvalTs },
                   },
+                  orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
                 });
           const evaluablePromos: EvaluablePromotion[] = activePromosRaw.map((p) => ({
             id: p.id,
@@ -717,6 +744,7 @@ export async function createSale(
             productId: si.productId,
             categoryId: productMap.get(si.productId)?.categoryId ?? null,
             quantity: si.quantity,
+            unitFactor: si.unitFactor,
             unitPrice: si.unitPrice,
             lineTotal: si.total,
           }));
@@ -763,7 +791,11 @@ export async function createSale(
             throw new ApiError(
               `Order total changed to ${totalAmount} K (submitted ${roundMmk(input.expectedTotalAmount)} K). Please verify total and retry.`,
               409,
-              'ORDER_TOTAL_CHANGED'
+              'ORDER_TOTAL_CHANGED',
+              {
+                currentTotal: totalAmount,
+                submittedTotal: roundMmk(input.expectedTotalAmount),
+              }
             );
           }
 
@@ -854,7 +886,12 @@ export async function createSale(
             if (Math.abs(roundMmk(paidAmount) - totalAmount) > 0) {
               throw new ApiError(
                 `Order total changed to ${totalAmount} K (submitted ${roundMmk(paidAmount)} K). Please verify total and retry.`,
-                409
+                409,
+                'ORDER_TOTAL_CHANGED',
+                {
+                  currentTotal: totalAmount,
+                  submittedTotal: roundMmk(paidAmount),
+                }
               );
             }
             finalPaid = totalAmount;
@@ -896,11 +933,12 @@ export async function createSale(
             netCashCollected > 0
               ? await tx.shift.findFirst({
                   where: { storeId: user.storeId, userId: user.id, status: 'OPEN' },
-                  select: { id: true },
+                  select: { id: true, openedAt: true },
                   orderBy: { openedAt: 'desc' },
                 })
               : null;
 
+          let offlineReconciledIntoCurrentShift = false;
           if (netCashCollected > 0) {
             if (!openShift) {
               throw new ApiError('Open a cashier shift before recording a cash sale', 409);
@@ -910,6 +948,35 @@ export async function createSale(
             `;
             if (!lockedShift[0] || lockedShift[0].status !== 'OPEN') {
               throw new ApiError('Open a cashier shift before recording a cash sale', 409);
+            }
+
+            const isOfflineSync = Boolean(clientSaleId && input.offlineSoldAt);
+            if (isOfflineSync) {
+              const shiftMismatch = Boolean(expectedShiftId && expectedShiftId !== openShift.id);
+              const soldBeforeShiftOpened =
+                effectiveEvalTs.getTime() < openShift.openedAt.getTime() - 5 * 60_000;
+              if (shiftMismatch || soldBeforeShiftOpened) {
+                const canReconcile = canOverrideOtherShifts(
+                  user.store.permissions,
+                  user.store.isOwner,
+                  user.store.roleSystemKey
+                );
+                if (!allowCurrentShiftReconcile || !canReconcile) {
+                  throw new ApiError(
+                    'This offline cash sale belongs to an earlier/closed shift. A manager must approve reconciling it into the current open shift so drawer balances stay accurate.',
+                    409,
+                    'OFFLINE_SHIFT_CLOSED',
+                    {
+                      currentShiftId: openShift.id,
+                      expectedShiftId: expectedShiftId ?? null,
+                      offlineSoldAt: effectiveEvalTs.toISOString(),
+                      shiftOpenedAt: openShift.openedAt.toISOString(),
+                      canReconcile,
+                    }
+                  );
+                }
+                offlineReconciledIntoCurrentShift = true;
+              }
             }
           }
 
@@ -1110,21 +1177,21 @@ export async function createSale(
               where: {
                 id: quotationId,
                 storeId: user.storeId,
-                status: { in: ['DRAFT', 'SENT', 'ACCEPTED'] },
-                createdAt: { lte: effectiveEvalTs },
-                validUntil: { gte: effectiveEvalTs },
+                status: { in: ['SENT', 'ACCEPTED'] },
+                createdAt: { lte: nowTs },
+                validUntil: { gte: nowTs },
               },
               data: { status: 'CONVERTED', convertedSaleId: newSale.id },
             });
             if (converted.count === 0) {
               throw new ApiError(
-                'Quotation is expired, cancelled, or already converted to a sale',
+                'Quotation is draft, expired, cancelled, or already converted to a sale',
                 409
               );
             }
           }
 
-          if (offlineLagMinutes > 15) {
+          if (offlineLagMinutes > 15 || offlineReconciledIntoCurrentShift) {
             await logAudit(
               {
                 storeId: user.storeId,
@@ -1132,11 +1199,16 @@ export async function createSale(
                 action: 'OFFLINE_SALE_SYNCED',
                 entityType: 'SALE',
                 entityId: newSale.id,
-                summary: `Delayed offline sale synced (${offlineLagMinutes}m lag): ${invoiceNumber}`,
+                summary: offlineReconciledIntoCurrentShift
+                  ? `Offline cash sale reconciled into current shift (${offlineLagMinutes}m lag): ${invoiceNumber}`
+                  : `Delayed offline sale synced (${offlineLagMinutes}m lag): ${invoiceNumber}`,
                 metadata: {
                   invoiceNumber,
                   offlineSoldAt: effectiveEvalTs.toISOString(),
                   offlineLagMinutes,
+                  reconciledIntoCurrentShift: offlineReconciledIntoCurrentShift,
+                  expectedShiftId: expectedShiftId ?? null,
+                  recordedShiftId: openShift?.id ?? null,
                   totalAmount: newSale.totalAmount.toString(),
                 },
               },
@@ -1206,7 +1278,13 @@ export async function refundOrVoidSale(
   input: UpdateSaleStatusInput,
   user: AuthUser
 ) {
-  const { status: requestedStatus, reason, refundMethod, items: requestedItems } = input;
+  const {
+    status: requestedStatus,
+    reason,
+    refundMethod,
+    shiftId: requestedShiftId,
+    items: requestedItems,
+  } = input;
   const canViewCost = hasCapability(
     user.store.permissions,
     'viewCostAndProfit',
@@ -1247,9 +1325,10 @@ export async function refundOrVoidSale(
         include: {
           items: {
             include: {
-              product: { select: { unit: true, name: true } },
+              product: { select: { unit: true, name: true, categoryId: true } },
             },
           },
+          promotion: true,
           payments: true,
           adjustments: {
             select: { amount: true, paymentMethod: true },
@@ -1362,15 +1441,161 @@ export async function refundOrVoidSale(
       }, 0);
       const rawLinesRefund = refundLines.reduce((sum, l) => sum + l.lineRefundAmount, 0);
       const saleTotalNumber = roundMmk(toNumber(existingSale.totalAmount));
-      const refundAmount = allItemsFullyRefunded
-        ? saleTotalNumber
-        : currentSaleSubtotal > 0
-          ? roundMmk(
-              Math.min(saleTotalNumber, (rawLinesRefund / currentSaleSubtotal) * saleTotalNumber)
-            )
-          : roundMmk(Math.min(saleTotalNumber, rawLinesRefund));
+      const originalPromoDiscount = roundMmk(toNumber(existingSale.promotionDiscount));
+
+      let rawRefundAmount: number;
+      if (allItemsFullyRefunded) {
+        rawRefundAmount = saleTotalNumber;
+      } else if (existingSale.promotion && originalPromoDiscount > 0) {
+        const keptLines = existingSale.items
+          .map((item) => {
+            const origQty = toNumber(item.quantity);
+            const alreadyRefunded = toNumber(item.refundedQuantity);
+            const thisRefund = refundQtyByItemId.get(item.id) ?? 0;
+            const keptQty = roundQuantity(Math.max(0, origQty - alreadyRefunded - thisRefund));
+            return {
+              productId: item.productId,
+              categoryId: item.product.categoryId,
+              quantity: keptQty,
+              unitFactor: roundQuantity(toNumber(item.unitFactor ?? 1)) || 1,
+              unitPrice: toNumber(item.unitPrice),
+              lineTotal: origQty > 0 ? roundMmk((toNumber(item.total) * keptQty) / origQty) : 0,
+            };
+          })
+          .filter((l) => l.quantity > 0);
+        const originalNetLinesTotal = roundMmk(
+          existingSale.items.reduce((sum, i) => sum + Math.max(0, toNumber(i.total)), 0)
+        );
+        const originalItemDiscounts = roundMmk(
+          existingSale.items.reduce((sum, i) => sum + Math.max(0, toNumber(i.discount)), 0)
+        );
+        const originalOrderNonPromoDiscount = Math.max(
+          0,
+          roundMmk(
+            toNumber(existingSale.discountAmount) - originalItemDiscounts - originalPromoDiscount
+          )
+        );
+        const originalTaxable = Math.max(
+          0,
+          roundMmk(toNumber(existingSale.subtotal) - toNumber(existingSale.discountAmount))
+        );
+        const effectiveTaxMultiplier =
+          originalTaxable > 0
+            ? (originalTaxable + toNumber(existingSale.taxAmount)) / originalTaxable
+            : 1;
+        const promoForEval: EvaluablePromotion = {
+          id: existingSale.promotion.id,
+          name: existingSale.promotion.name,
+          nameMm: existingSale.promotion.nameMm,
+          code: existingSale.promotion.code,
+          type: existingSale.promotion.type as EvaluablePromotion['type'],
+          discountValue: toNumber(existingSale.promotion.discountValue),
+          minSpend:
+            existingSale.promotion.minSpend !== null
+              ? toNumber(existingSale.promotion.minSpend)
+              : null,
+          buyQty: existingSale.promotion.buyQty,
+          getQty: existingSale.promotion.getQty,
+          categoryId: existingSale.promotion.categoryId,
+          productId: existingSale.promotion.productId,
+          startDate: existingSale.promotion.startDate,
+          endDate: existingSale.promotion.endDate,
+          usageLimit: existingSale.promotion.usageLimit,
+          usedCount: existingSale.promotion.usedCount,
+          isActive: existingSale.promotion.isActive,
+        };
+        rawRefundAmount = computePromoAwarePartialRefund({
+          keptLines,
+          originalNetLinesTotal,
+          currentSaleTotal: saleTotalNumber,
+          originalPromotionDiscount: originalPromoDiscount,
+          originalOrderNonPromoDiscount,
+          effectiveTaxMultiplier,
+          promotion: promoForEval,
+        });
+      } else {
+        rawRefundAmount =
+          currentSaleSubtotal > 0
+            ? roundMmk(
+                Math.min(saleTotalNumber, (rawLinesRefund / currentSaleSubtotal) * saleTotalNumber)
+              )
+            : roundMmk(Math.min(saleTotalNumber, rawLinesRefund));
+      }
 
       const currentDue = roundMmk(toNumber(existingSale.dueAmount));
+      const storeSettings = existingSale.customerId
+        ? await tx.settings.findUnique({
+            where: { storeId: user.storeId },
+            select: { loyaltyEarnRate: true, loyaltyRedeemRate: true },
+          })
+        : null;
+      const loyaltyEarnRate = Math.max(1, toNumber(storeSettings?.loyaltyEarnRate ?? 1000));
+      const loyaltyRedeemRate = Math.max(0, toNumber(storeSettings?.loyaltyRedeemRate ?? 10));
+
+      // Read locked Customer record upfront to compute accurate loyalty reversal and claw back
+      // unrecoverable already-spent loyalty value (prevents buy -> spend points -> refund farming).
+      const lockedCustomer = existingSale.customerId
+        ? await tx.customer.findUnique({
+            where: { id: existingSale.customerId },
+            select: { creditBalance: true, totalPurchases: true, loyaltyPoints: true },
+          })
+        : null;
+
+      const prelimDebtReduction = roundMmk(Math.min(currentDue, rawRefundAmount));
+      const prelimNextDue = roundMmk(Math.max(0, currentDue - prelimDebtReduction));
+      const prelimRemainingTotal =
+        finalStatus === 'PARTIALLY_REFUNDED'
+          ? roundMmk(Math.max(0, saleTotalNumber - rawRefundAmount))
+          : 0;
+      const remainingPaidAfterRefund = Math.max(0, prelimRemainingTotal - prelimNextDue);
+
+      const refundRatio =
+        saleTotalNumber > 0
+          ? Math.min(1, rawRefundAmount / saleTotalNumber)
+          : allItemsFullyRefunded
+            ? 1
+            : currentSaleSubtotal > 0
+              ? Math.min(1, rawLinesRefund / currentSaleSubtotal)
+              : 0;
+
+      // Recalculate remaining earned points directly against remaining PAID total so unpaid credit
+      // partial refunds don't strip paid points and incremental partial refunds have zero Math.floor drift.
+      const pointsEarnedToReverse =
+        existingSale.customerId && existingSale.pointsEarned > 0
+          ? allItemsFullyRefunded || finalStatus === 'VOIDED'
+            ? existingSale.pointsEarned
+            : Math.max(
+                0,
+                existingSale.pointsEarned -
+                  Math.min(
+                    existingSale.pointsEarned,
+                    Math.floor(remainingPaidAfterRefund / loyaltyEarnRate)
+                  )
+              )
+          : 0;
+
+      const pointsRedeemedToRestore =
+        existingSale.customerId && existingSale.pointsRedeemed > 0
+          ? allItemsFullyRefunded || finalStatus === 'VOIDED'
+            ? existingSale.pointsRedeemed
+            : Math.min(
+                existingSale.pointsRedeemed,
+                Math.round(existingSale.pointsRedeemed * refundRatio)
+              )
+          : 0;
+
+      const availableCustomerPointsAfterRestore =
+        (lockedCustomer?.loyaltyPoints ?? 0) + pointsRedeemedToRestore;
+      const unrecoverablePoints =
+        lockedCustomer && pointsEarnedToReverse > availableCustomerPointsAfterRestore
+          ? pointsEarnedToReverse - availableCustomerPointsAfterRestore
+          : 0;
+      const loyaltyClawbackAmount =
+        unrecoverablePoints > 0 && loyaltyRedeemRate > 0
+          ? roundMmk(Math.min(rawRefundAmount, unrecoverablePoints * loyaltyRedeemRate))
+          : 0;
+      const refundAmount = roundMmk(Math.max(0, rawRefundAmount - loyaltyClawbackAmount));
+
       const priorCashDrawerRefunds = roundMmk(
         existingSale.cashDrawerMovements
           .filter((m) => m.type === 'REFUND' || m.type === 'VOID')
@@ -1408,30 +1633,69 @@ export async function refundOrVoidSale(
 
       let targetShiftId: string | null = null;
       if (cashRefundOut > 0) {
-        const ownOpenShift = await tx.shift.findFirst({
-          where: { storeId: user.storeId, userId: user.id, status: 'OPEN' },
-          select: { id: true },
-          orderBy: { openedAt: 'desc' },
-        });
-        const openShift =
-          ownOpenShift ??
-          (canOverrideShift
-            ? (await tx.shift.findFirst({
-                where: { storeId: user.storeId, userId: existingSale.userId, status: 'OPEN' },
-                select: { id: true },
-                orderBy: { openedAt: 'desc' },
-              })) ??
-              (await tx.shift.findFirst({
-                where: { storeId: user.storeId, status: 'OPEN' },
-                select: { id: true },
-                orderBy: { openedAt: 'desc' },
-              }))
-            : null);
+        let openShift: { id: string; userId: string } | null = null;
+        if (requestedShiftId) {
+          const explicitShift = await tx.shift.findFirst({
+            where: { id: requestedShiftId, storeId: user.storeId, status: 'OPEN' },
+            select: { id: true, userId: true },
+          });
+          if (!explicitShift) {
+            throw new ApiError('Selected shift is not open or does not exist', 409);
+          }
+          if (explicitShift.userId !== user.id && !canOverrideShift) {
+            throw new ApiError(
+              'Your role does not permit processing cash refunds from another cashier shift',
+              403,
+              'ROLE_PERMISSION_DENIED'
+            );
+          }
+          openShift = explicitShift;
+        } else {
+          const ownOpenShift = await tx.shift.findFirst({
+            where: { storeId: user.storeId, userId: user.id, status: 'OPEN' },
+            select: { id: true, userId: true },
+            orderBy: { openedAt: 'desc' },
+          });
+          // Only fall back to the original sale cashier's open shift when manager/owner overrides;
+          // NEVER silently deduct from an unrelated third cashier's open cash drawer.
+          openShift =
+            ownOpenShift ??
+            (canOverrideShift
+              ? await tx.shift.findFirst({
+                  where: { storeId: user.storeId, userId: existingSale.userId, status: 'OPEN' },
+                  select: { id: true, userId: true },
+                  orderBy: { openedAt: 'desc' },
+                })
+              : null);
+        }
 
         if (!openShift) {
+          const otherOpenShifts = canOverrideShift
+            ? await tx.shift.findMany({
+                where: { storeId: user.storeId, status: 'OPEN' },
+                select: {
+                  id: true,
+                  openedAt: true,
+                  user: { select: { id: true, name: true } },
+                },
+                orderBy: { openedAt: 'desc' },
+              })
+            : [];
           throw new ApiError(
-            'Open your own cash drawer shift before processing a cash refund/void',
-            409
+            otherOpenShifts.length > 0
+              ? 'Open your own shift or explicitly select an open cashier shift before processing a cash refund/void'
+              : 'Open your own cash drawer shift before processing a cash refund/void',
+            409,
+            'REFUND_SHIFT_REQUIRED',
+            otherOpenShifts.length > 0
+              ? {
+                  openShifts: otherOpenShifts.map((s) => ({
+                    id: s.id,
+                    cashierName: s.user.name,
+                    openedAt: s.openedAt.toISOString(),
+                  })),
+                }
+              : undefined
           );
         }
         await tx.$executeRaw`
@@ -1482,31 +1746,6 @@ export async function refundOrVoidSale(
           ? roundMmk(Math.max(0, saleTotalNumber - refundAmount))
           : originalSaleTotal;
       const nextDue = roundMmk(Math.max(0, currentDue - debtReduction));
-
-      // Compute proportional loyalty point reversals and decrement remaining reversible points on Sale
-      const refundRatio =
-        saleTotalNumber > 0
-          ? Math.min(1, refundAmount / saleTotalNumber)
-          : allItemsFullyRefunded
-            ? 1
-            : currentSaleSubtotal > 0
-              ? Math.min(1, rawLinesRefund / currentSaleSubtotal)
-              : 0;
-      const pointsEarnedToReverse =
-        existingSale.customerId && existingSale.pointsEarned > 0
-          ? allItemsFullyRefunded || finalStatus === 'VOIDED'
-            ? existingSale.pointsEarned
-            : Math.min(existingSale.pointsEarned, Math.floor(existingSale.pointsEarned * refundRatio))
-          : 0;
-      const pointsRedeemedToRestore =
-        existingSale.customerId && existingSale.pointsRedeemed > 0
-          ? allItemsFullyRefunded || finalStatus === 'VOIDED'
-            ? existingSale.pointsRedeemed
-            : Math.min(
-                existingSale.pointsRedeemed,
-                Math.floor(existingSale.pointsRedeemed * refundRatio)
-              )
-          : 0;
 
       const nextPaymentStatus =
         finalStatus === 'REFUNDED' || finalStatus === 'VOIDED'
@@ -1593,30 +1832,25 @@ export async function refundOrVoidSale(
         });
       }
 
-      if (existingSale.customerId) {
-        // Customer row is already locked FOR UPDATE at transaction start
-        const cust = await tx.customer.findUnique({
-          where: { id: existingSale.customerId },
-          select: { creditBalance: true, totalPurchases: true, loyaltyPoints: true },
-        });
-        if (cust) {
-          const currentBalance = Math.max(0, toNumber(cust.creditBalance));
-          const safeDebtDecrement = roundMmk(Math.min(currentBalance, debtReduction));
-          const nextTotalPurchases = roundMmk(Math.max(0, toNumber(cust.totalPurchases) - refundAmount));
-          const nextLoyaltyPoints = Math.max(
-            0,
-            cust.loyaltyPoints - pointsEarnedToReverse + pointsRedeemedToRestore
-          );
+      if (existingSale.customerId && lockedCustomer) {
+        const currentBalance = Math.max(0, toNumber(lockedCustomer.creditBalance));
+        const safeDebtDecrement = roundMmk(Math.min(currentBalance, debtReduction));
+        const nextTotalPurchases = roundMmk(
+          Math.max(0, toNumber(lockedCustomer.totalPurchases) - refundAmount)
+        );
+        const nextLoyaltyPoints = Math.max(
+          0,
+          lockedCustomer.loyaltyPoints - pointsEarnedToReverse + pointsRedeemedToRestore
+        );
 
-          await tx.customer.update({
-            where: { id: existingSale.customerId },
-            data: {
-              totalPurchases: nextTotalPurchases,
-              creditBalance: roundMmk(Math.max(0, currentBalance - safeDebtDecrement)),
-              loyaltyPoints: nextLoyaltyPoints,
-            },
-          });
-        }
+        await tx.customer.update({
+          where: { id: existingSale.customerId },
+          data: {
+            totalPurchases: nextTotalPurchases,
+            creditBalance: roundMmk(Math.max(0, currentBalance - safeDebtDecrement)),
+            loyaltyPoints: nextLoyaltyPoints,
+          },
+        });
       }
 
       if (cashRefundOut > 0 && targetShiftId) {
@@ -1661,7 +1895,11 @@ export async function refundOrVoidSale(
             invoiceNumber: existingSale.invoiceNumber,
             finalStatus,
             refundAmount,
+            rawRefundAmount,
+            loyaltyClawbackAmount,
+            unrecoverablePoints,
             refundMethod,
+            targetShiftId,
             reason,
           },
         },

@@ -30,6 +30,7 @@ interface PaymentModalProps {
   taxRate: number;
   activePromotions?: EvaluablePromotion[];
   hasOpenShift?: boolean | null;
+  activeShiftId?: string | null;
   autoFocusCustomer?: boolean;
   canUseOfflineQueue?: boolean;
   canUseCreditLedger?: boolean;
@@ -139,6 +140,7 @@ export default function PaymentModal({
   taxRate,
   activePromotions = [],
   hasOpenShift,
+  activeShiftId = null,
   autoFocusCustomer = false,
   canUseOfflineQueue = true,
   canUseCreditLedger = true,
@@ -239,6 +241,7 @@ export default function PaymentModal({
         productId: item.productId,
         categoryId: item.categoryId,
         quantity: item.quantity,
+        unitFactor: item.unitFactor ?? 1,
         unitPrice: item.unitPrice,
         lineTotal: Math.max(0, gross - disc),
       };
@@ -614,6 +617,7 @@ export default function PaymentModal({
         const offlineLockedPayload = {
           ...payload,
           expectedStoreId: storeId,
+          expectedShiftId: activeShiftId ?? null,
           expectedTotalAmount: grandTotal,
           offlineSoldAt: nowIso,
           cartDiscount: cartDiscountAmount,

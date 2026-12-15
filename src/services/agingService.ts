@@ -59,7 +59,13 @@ function addToBuckets(target: AgingBuckets, bucket: AgingBucketKey, amount: numb
  * belongs to the NEWEST invoices first (LIFO allocation of remaining balance).
  */
 function buildAgingRow(
-  account: { id: string; name: string; phone: string | null; creditBalance: unknown },
+  account: {
+    id: string;
+    name: string;
+    phone: string | null;
+    creditBalance: unknown;
+    createdAt?: Date;
+  },
   docsDesc: Array<{ dueAmount: unknown; createdAt: Date }>,
   now: Date
 ): AgingAccountRow | null {
@@ -95,9 +101,14 @@ function buildAgingRow(
     }
   }
 
-  // Any opening/unlinked balance with no matching document defaults to 0-30 days
+  // Age opening/unlinked balance from the account's creation date instead of freezing it in 0-30d forever
   if (remaining > 0.009) {
-    addToBuckets(row, 'd0_30', remaining);
+    const openingDate = account.createdAt ?? now;
+    const openingAge = calculateMyanmarAgeDays(openingDate, now);
+    addToBuckets(row, getAgingBucketKey(openingAge), remaining);
+    if (!oldestAllocated || openingDate < oldestAllocated) {
+      oldestAllocated = openingDate;
+    }
   }
 
   row.oldestDate = oldestAllocated ? oldestAllocated.toISOString() : null;
@@ -107,27 +118,35 @@ function buildAgingRow(
 export async function generateArApAgingReport(
   storeId: string,
   now: Date = new Date(),
-  includePayables = true
+  options: boolean | { includeReceivables?: boolean; includePayables?: boolean } = true
 ): Promise<AgingReport> {
+  const includeReceivables =
+    typeof options === 'boolean' ? true : (options.includeReceivables ?? true);
+  const includePayables =
+    typeof options === 'boolean' ? options : (options.includePayables ?? true);
+
   const [customers, suppliers] = await Promise.all([
-    prisma.customer.findMany({
-      where: { storeId, creditBalance: { gt: 0 } },
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        creditBalance: true,
-        sales: {
-          where: {
-            storeId,
-            status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] },
-            dueAmount: { gt: 0 },
+    includeReceivables
+      ? prisma.customer.findMany({
+          where: { storeId, creditBalance: { gt: 0 } },
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            creditBalance: true,
+            createdAt: true,
+            sales: {
+              where: {
+                storeId,
+                status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] },
+                dueAmount: { gt: 0 },
+              },
+              select: { id: true, dueAmount: true, createdAt: true },
+              orderBy: { createdAt: 'desc' },
+            },
           },
-          select: { id: true, dueAmount: true, createdAt: true },
-          orderBy: { createdAt: 'desc' },
-        },
-      },
-    }),
+        })
+      : Promise.resolve([]),
     includePayables
       ? prisma.supplier.findMany({
           where: { storeId, creditBalance: { gt: 0 } },
@@ -136,6 +155,7 @@ export async function generateArApAgingReport(
             name: true,
             phone: true,
             creditBalance: true,
+            createdAt: true,
             purchaseOrders: {
               where: {
                 storeId,

@@ -35,7 +35,8 @@ import {
 } from '@/lib/dataMigrationWorkbook';
 import { calculateLineAmounts } from '@/lib/saleCalculator';
 import { getMyanmarCurrentMonthRange } from '@/lib/planHelpers';
-import { isFractionalUnit } from '@/lib/utils';
+import { toNumber } from '@/lib/number';
+import { isFractionalUnit, parseMyanmarDateBoundary } from '@/lib/utils';
 import { isSafeImageUrl } from '@/lib/validations';
 
 export {
@@ -386,6 +387,43 @@ function booleanValue(
   ]);
 }
 
+/**
+ * Parses an Excel/CSV date cell in Myanmar timezone (Asia/Yangon, UTC+6:30) whenever no explicit
+ * timezone offset is present, preventing UTC evening shifts on Vercel servers.
+ */
+export function parseMigrationDateValue(raw: unknown): Date | null {
+  if (isBlank(raw)) return null;
+  if (raw instanceof Date) {
+    return Number.isNaN(raw.getTime()) ? null : raw;
+  }
+  if (typeof raw === 'number') {
+    const value = new Date(Date.UTC(1899, 11, 30) + raw * 86_400_000);
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  const str = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return parseMyanmarDateBoundary(str, false);
+  }
+  const localDt = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?)$/.exec(str);
+  if (localDt) {
+    if (!parseMyanmarDateBoundary(localDt[1], false)) return null;
+    const value = new Date(`${localDt[1]}T${localDt[2]}+06:30`);
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  const value = new Date(str);
+  return Number.isNaN(value.getTime()) ? null : value;
+}
+
+function hasColumn(row: Record<string, unknown>, field: string): boolean {
+  return Object.hasOwn(row, field);
+}
+
+function parseLoosePositiveNumber(raw: unknown): boolean {
+  if (isBlank(raw)) return false;
+  const n = typeof raw === 'number' ? raw : Number(String(raw).replace(/,/g, '').trim());
+  return Number.isFinite(n) && n > 0;
+}
+
 function dateValue(
   row: Record<string, unknown>,
   field: string,
@@ -399,16 +437,8 @@ function dateValue(
     return null;
   }
 
-  let value: Date;
-  if (raw instanceof Date) {
-    value = raw;
-  } else if (typeof raw === 'number') {
-    value = new Date(Date.UTC(1899, 11, 30) + raw * 86_400_000);
-  } else {
-    value = new Date(String(raw).trim());
-  }
-
-  if (Number.isNaN(value.getTime())) {
+  const value = parseMigrationDateValue(raw);
+  if (!value) {
     throw new DataMigrationError(`Invalid date in ${field}`, [
       { sheet, row: rowNumber, message: `${field} must be a valid date or ISO date string` },
     ]);
@@ -1088,60 +1118,132 @@ async function importProducts(
     const sku = boundedString(row, 'sku', 'Products', rowNumber, 50, true) as string;
     const categoryId = await resolveCategory(tx, row.categoryId, maps, storeId, 'Products', rowNumber);
     const existing =
-      (id ? await tx.product.findFirst({ where: { id, storeId }, select: { id: true, imageUrl: true } }) : null) ??
+      (id
+        ? await tx.product.findFirst({
+            where: { id, storeId },
+            select: {
+              id: true,
+              imageUrl: true,
+              unit: true,
+              stockQuantity: true,
+              lowStockThreshold: true,
+            },
+          })
+        : null) ??
       (await tx.product.findFirst({
         where: { storeId, sku: { equals: sku, mode: 'insensitive' } },
-        select: { id: true, imageUrl: true },
+        select: {
+          id: true,
+          imageUrl: true,
+          unit: true,
+          stockQuantity: true,
+          lowStockThreshold: true,
+        },
       }));
-    const rawImageUrl = assertSafeMediaUrl(
-      boundedString(row, 'imageUrl', 'Products', rowNumber, 500_000),
-      'imageUrl',
-      'Products',
-      rowNumber
-    );
+    const rawImageUrl = hasColumn(row, 'imageUrl')
+      ? assertSafeMediaUrl(
+          boundedString(row, 'imageUrl', 'Products', rowNumber, 500_000),
+          'imageUrl',
+          'Products',
+          rowNumber
+        )
+      : undefined;
     const resolvedImageUrl =
-      rawImageUrl === MEDIA_OMITTED_MARKER ? existing?.imageUrl ?? null : rawImageUrl;
+      rawImageUrl === undefined
+        ? undefined
+        : rawImageUrl === MEDIA_OMITTED_MARKER
+          ? existing?.imageUrl ?? null
+          : rawImageUrl;
     const parsedCreatedAt = dateValue(row, 'createdAt', 'Products', rowNumber);
-    const data = {
-      name,
-      nameMm: boundedString(row, 'nameMm', 'Products', rowNumber, 200),
-      sku,
-      barcode: boundedString(row, 'barcode', 'Products', rowNumber, 50),
-      categoryId,
-      costPrice: nonNegativeNumberValue(row, 'costPrice', 'Products', rowNumber) ?? 0,
-      sellingPrice: nonNegativeNumberValue(row, 'sellingPrice', 'Products', rowNumber) ?? 0,
-      stockQuantity: nonNegativeNumberValue(row, 'stockQuantity', 'Products', rowNumber) ?? 0,
-      lowStockThreshold: nonNegativeNumberValue(row, 'lowStockThreshold', 'Products', rowNumber) ?? 10,
-      unit: enumValue(row, 'unit', PRODUCT_UNITS, 'Products', rowNumber, 'pcs'),
-      batchNumber: boundedString(row, 'batchNumber', 'Products', rowNumber, 100),
-      expiryDate: dateValue(row, 'expiryDate', 'Products', rowNumber),
-      imageUrl: resolvedImageUrl,
-      isActive: booleanValue(row, 'isActive', 'Products', rowNumber, true),
-      ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
-      updatedAt: dateValue(row, 'updatedAt', 'Products', rowNumber) ?? new Date(),
-    };
-    if (!isFractionalUnit(data.unit)) {
-      if (!Number.isInteger(data.stockQuantity)) {
+    const parsedCostPrice = nonNegativeNumberValue(row, 'costPrice', 'Products', rowNumber);
+    const parsedSellingPrice = nonNegativeNumberValue(row, 'sellingPrice', 'Products', rowNumber);
+    const parsedStockQuantity = nonNegativeNumberValue(row, 'stockQuantity', 'Products', rowNumber);
+    const parsedLowStock = nonNegativeNumberValue(row, 'lowStockThreshold', 'Products', rowNumber);
+    const parsedUnit =
+      hasColumn(row, 'unit') && !isBlank(row.unit)
+        ? enumValue(row, 'unit', PRODUCT_UNITS, 'Products', rowNumber, 'pcs')
+        : undefined;
+    const parsedIsActive =
+      hasColumn(row, 'isActive') && !isBlank(row.isActive)
+        ? booleanValue(row, 'isActive', 'Products', rowNumber, true)
+        : undefined;
+
+    const effectiveUnit = parsedUnit ?? existing?.unit ?? 'pcs';
+    const effectiveStock =
+      parsedStockQuantity ?? (existing ? toNumber(existing.stockQuantity) : 0);
+    const effectiveThreshold =
+      parsedLowStock ?? (existing ? toNumber(existing.lowStockThreshold) : 10);
+
+    if (!isFractionalUnit(effectiveUnit)) {
+      if (!Number.isInteger(effectiveStock)) {
         migrationError(
           'stockQuantity',
-          `Fractional stockQuantity (${data.stockQuantity}) is not allowed for unit '${data.unit}'`,
+          `Fractional stockQuantity (${effectiveStock}) is not allowed for unit '${effectiveUnit}'`,
           'Products',
           rowNumber
         );
       }
-      if (!Number.isInteger(data.lowStockThreshold)) {
+      if (!Number.isInteger(effectiveThreshold)) {
         migrationError(
           'lowStockThreshold',
-          `Fractional lowStockThreshold (${data.lowStockThreshold}) is not allowed for unit '${data.unit}'`,
+          `Fractional lowStockThreshold (${effectiveThreshold}) is not allowed for unit '${effectiveUnit}'`,
           'Products',
           rowNumber
         );
       }
     }
+
     const product = existing
-      ? await tx.product.update({ where: { id: existing.id }, data })
+      ? await tx.product.update({
+          where: { id: existing.id },
+          data: {
+            name,
+            sku,
+            categoryId,
+            ...(hasColumn(row, 'nameMm') && {
+              nameMm: boundedString(row, 'nameMm', 'Products', rowNumber, 200),
+            }),
+            ...(hasColumn(row, 'barcode') && {
+              barcode: boundedString(row, 'barcode', 'Products', rowNumber, 50),
+            }),
+            // Preserve live cost/price/stock/threshold when omitted or blank on partial-column updates
+            ...(parsedCostPrice !== null && { costPrice: parsedCostPrice }),
+            ...(parsedSellingPrice !== null && { sellingPrice: parsedSellingPrice }),
+            ...(parsedStockQuantity !== null && { stockQuantity: parsedStockQuantity }),
+            ...(parsedLowStock !== null && { lowStockThreshold: parsedLowStock }),
+            ...(parsedUnit !== undefined && { unit: parsedUnit }),
+            ...(hasColumn(row, 'batchNumber') && {
+              batchNumber: boundedString(row, 'batchNumber', 'Products', rowNumber, 100),
+            }),
+            ...(hasColumn(row, 'expiryDate') && {
+              expiryDate: dateValue(row, 'expiryDate', 'Products', rowNumber),
+            }),
+            ...(resolvedImageUrl !== undefined && { imageUrl: resolvedImageUrl }),
+            ...(parsedIsActive !== undefined && { isActive: parsedIsActive }),
+            ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
+            updatedAt: dateValue(row, 'updatedAt', 'Products', rowNumber) ?? new Date(),
+          },
+        })
       : await tx.product.create({
-          data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
+          data: {
+            storeId,
+            name,
+            nameMm: boundedString(row, 'nameMm', 'Products', rowNumber, 200),
+            sku,
+            barcode: boundedString(row, 'barcode', 'Products', rowNumber, 50),
+            categoryId,
+            costPrice: parsedCostPrice ?? 0,
+            sellingPrice: parsedSellingPrice ?? 0,
+            stockQuantity: parsedStockQuantity ?? 0,
+            lowStockThreshold: parsedLowStock ?? 10,
+            unit: effectiveUnit,
+            batchNumber: boundedString(row, 'batchNumber', 'Products', rowNumber, 100),
+            expiryDate: dateValue(row, 'expiryDate', 'Products', rowNumber),
+            imageUrl: resolvedImageUrl ?? null,
+            isActive: parsedIsActive ?? true,
+            createdAt: parsedCreatedAt ?? new Date(),
+            updatedAt: dateValue(row, 'updatedAt', 'Products', rowNumber) ?? new Date(),
+          },
         });
     track(maps.productsById, id, product.id);
     maps.productsBySku.set(sku.toLowerCase(), product.id);
@@ -1194,17 +1296,26 @@ async function importProductUnits(
       ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
       updatedAt: dateValue(row, 'updatedAt', 'ProductUnits', rowNumber) ?? new Date(),
     };
-    if (
-      parentProduct &&
-      !isFractionalUnit(parentProduct.unit) &&
-      !Number.isInteger(data.conversionFactor)
-    ) {
-      migrationError(
-        'conversionFactor',
-        `Fractional conversionFactor (${data.conversionFactor}) is not allowed for non-fractional base unit '${parentProduct.unit}'`,
-        'ProductUnits',
-        rowNumber
-      );
+    if (parentProduct) {
+      if (unitName.toLowerCase() === parentProduct.unit.trim().toLowerCase()) {
+        migrationError(
+          'unitName',
+          `Packaging unit '${unitName}' cannot duplicate base unit '${parentProduct.unit}'`,
+          'ProductUnits',
+          rowNumber
+        );
+      }
+      if (
+        !isFractionalUnit(parentProduct.unit) &&
+        (!Number.isInteger(data.conversionFactor) || isFractionalUnit(unitName))
+      ) {
+        migrationError(
+          'conversionFactor',
+          `Fractional packaging unit '${unitName}' (factor ${data.conversionFactor}) is not allowed for non-fractional base unit '${parentProduct.unit}'`,
+          'ProductUnits',
+          rowNumber
+        );
+      }
     }
     if (existing) {
       await tx.productUnit.update({ where: { id: existing.id }, data });
@@ -1238,27 +1349,54 @@ async function importCustomers(
           })
         : null);
     const parsedCreatedAt = dateValue(row, 'createdAt', 'Customers', rowNumber);
-    const data = {
-      name,
-      phone,
-      email: assertEmail(
-        boundedString(row, 'email', 'Customers', rowNumber, 200),
-        'email',
-        'Customers',
-        rowNumber
-      ),
-      address: boundedString(row, 'address', 'Customers', rowNumber, 500),
-      totalPurchases: nonNegativeNumberValue(row, 'totalPurchases', 'Customers', rowNumber) ?? 0,
-      creditBalance: nonNegativeNumberValue(row, 'creditBalance', 'Customers', rowNumber) ?? 0,
-      creditLimit: nonNegativeNumberValue(row, 'creditLimit', 'Customers', rowNumber),
-      loyaltyPoints: nonNegativeIntegerValue(row, 'loyaltyPoints', 'Customers', rowNumber) ?? 0,
-      ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
-      updatedAt: dateValue(row, 'updatedAt', 'Customers', rowNumber) ?? new Date(),
-    };
+    const parsedEmail = hasColumn(row, 'email')
+      ? assertEmail(
+          boundedString(row, 'email', 'Customers', rowNumber, 200),
+          'email',
+          'Customers',
+          rowNumber
+        )
+      : undefined;
+    const parsedTotalPurchases = nonNegativeNumberValue(row, 'totalPurchases', 'Customers', rowNumber);
+    const parsedCreditBalance = nonNegativeNumberValue(row, 'creditBalance', 'Customers', rowNumber);
+    const parsedCreditLimit = hasColumn(row, 'creditLimit')
+      ? nonNegativeNumberValue(row, 'creditLimit', 'Customers', rowNumber)
+      : undefined;
+    const parsedLoyaltyPoints = nonNegativeIntegerValue(row, 'loyaltyPoints', 'Customers', rowNumber);
+
     const customer = existing
-      ? await tx.customer.update({ where: { id: existing.id }, data })
+      ? await tx.customer.update({
+          where: { id: existing.id },
+          data: {
+            name,
+            ...(hasColumn(row, 'phone') && { phone }),
+            ...(parsedEmail !== undefined && { email: parsedEmail }),
+            ...(hasColumn(row, 'address') && {
+              address: boundedString(row, 'address', 'Customers', rowNumber, 500),
+            }),
+            // Preserve live customer financials & loyalty on partial-column updates
+            ...(parsedTotalPurchases !== null && { totalPurchases: parsedTotalPurchases }),
+            ...(parsedCreditBalance !== null && { creditBalance: parsedCreditBalance }),
+            ...(parsedCreditLimit !== undefined && { creditLimit: parsedCreditLimit }),
+            ...(parsedLoyaltyPoints !== null && { loyaltyPoints: parsedLoyaltyPoints }),
+            ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
+            updatedAt: dateValue(row, 'updatedAt', 'Customers', rowNumber) ?? new Date(),
+          },
+        })
       : await tx.customer.create({
-          data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
+          data: {
+            storeId,
+            name,
+            phone,
+            email: parsedEmail ?? null,
+            address: boundedString(row, 'address', 'Customers', rowNumber, 500),
+            totalPurchases: parsedTotalPurchases ?? 0,
+            creditBalance: parsedCreditBalance ?? 0,
+            creditLimit: parsedCreditLimit ?? null,
+            loyaltyPoints: parsedLoyaltyPoints ?? 0,
+            createdAt: parsedCreatedAt ?? new Date(),
+            updatedAt: dateValue(row, 'updatedAt', 'Customers', rowNumber) ?? new Date(),
+          },
         });
     track(maps.customersById, id, customer.id);
     if (phone) maps.customersByPhone.set(phone, customer.id);
@@ -1281,27 +1419,58 @@ async function importSuppliers(
       (id ? await tx.supplier.findFirst({ where: { id, storeId }, select: { id: true } }) : null) ??
       (await tx.supplier.findFirst({ where: { storeId, name }, select: { id: true } }));
     const parsedCreatedAt = dateValue(row, 'createdAt', 'Suppliers', rowNumber);
-    const data = {
-      name,
-      contactPerson: boundedString(row, 'contactPerson', 'Suppliers', rowNumber, 120),
-      phone: boundedString(row, 'phone', 'Suppliers', rowNumber, 40),
-      email: assertEmail(
-        boundedString(row, 'email', 'Suppliers', rowNumber, 200),
-        'email',
-        'Suppliers',
-        rowNumber
-      ),
-      address: boundedString(row, 'address', 'Suppliers', rowNumber, 500),
-      creditBalance: nonNegativeNumberValue(row, 'creditBalance', 'Suppliers', rowNumber) ?? 0,
-      notes: boundedString(row, 'notes', 'Suppliers', rowNumber, 500),
-      isActive: booleanValue(row, 'isActive', 'Suppliers', rowNumber, true),
-      ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
-      updatedAt: dateValue(row, 'updatedAt', 'Suppliers', rowNumber) ?? new Date(),
-    };
+    const parsedEmail = hasColumn(row, 'email')
+      ? assertEmail(
+          boundedString(row, 'email', 'Suppliers', rowNumber, 200),
+          'email',
+          'Suppliers',
+          rowNumber
+        )
+      : undefined;
+    const parsedCreditBalance = nonNegativeNumberValue(row, 'creditBalance', 'Suppliers', rowNumber);
+    const parsedIsActive =
+      hasColumn(row, 'isActive') && !isBlank(row.isActive)
+        ? booleanValue(row, 'isActive', 'Suppliers', rowNumber, true)
+        : undefined;
+
     const supplier = existing
-      ? await tx.supplier.update({ where: { id: existing.id }, data })
+      ? await tx.supplier.update({
+          where: { id: existing.id },
+          data: {
+            name,
+            ...(hasColumn(row, 'contactPerson') && {
+              contactPerson: boundedString(row, 'contactPerson', 'Suppliers', rowNumber, 120),
+            }),
+            ...(hasColumn(row, 'phone') && {
+              phone: boundedString(row, 'phone', 'Suppliers', rowNumber, 40),
+            }),
+            ...(parsedEmail !== undefined && { email: parsedEmail }),
+            ...(hasColumn(row, 'address') && {
+              address: boundedString(row, 'address', 'Suppliers', rowNumber, 500),
+            }),
+            ...(parsedCreditBalance !== null && { creditBalance: parsedCreditBalance }),
+            ...(hasColumn(row, 'notes') && {
+              notes: boundedString(row, 'notes', 'Suppliers', rowNumber, 500),
+            }),
+            ...(parsedIsActive !== undefined && { isActive: parsedIsActive }),
+            ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
+            updatedAt: dateValue(row, 'updatedAt', 'Suppliers', rowNumber) ?? new Date(),
+          },
+        })
       : await tx.supplier.create({
-          data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
+          data: {
+            storeId,
+            name,
+            contactPerson: boundedString(row, 'contactPerson', 'Suppliers', rowNumber, 120),
+            phone: boundedString(row, 'phone', 'Suppliers', rowNumber, 40),
+            email: parsedEmail ?? null,
+            address: boundedString(row, 'address', 'Suppliers', rowNumber, 500),
+            creditBalance: parsedCreditBalance ?? 0,
+            notes: boundedString(row, 'notes', 'Suppliers', rowNumber, 500),
+            isActive: parsedIsActive ?? true,
+            createdAt: parsedCreatedAt ?? new Date(),
+            updatedAt: dateValue(row, 'updatedAt', 'Suppliers', rowNumber) ?? new Date(),
+          },
         });
     track(maps.suppliersById, id, supplier.id);
     maps.suppliersByName.set(name.toLowerCase(), supplier.id);
@@ -1454,6 +1623,20 @@ async function importPurchaseItems(
   maps: ImportMaps,
   storeId: string
 ): Promise<number> {
+  const prepared: Array<{
+    id: string | null;
+    purchaseOrderId: string;
+    data: {
+      purchaseOrderId: string;
+      productId: string;
+      quantity: number;
+      unitCost: number;
+      total: number;
+      batchNumber: string | null;
+      expiryDate: Date | null;
+    };
+  }> = [];
+
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
     const rowNumber = index + 2;
@@ -1499,25 +1682,47 @@ async function importPurchaseItems(
     if (Math.abs(total - expectedLineTotal) > 0.01) {
       migrationError('total', 'line total must equal quantity * unitCost', 'PurchaseItems', rowNumber);
     }
-    const data = {
+    prepared.push({
+      id,
       purchaseOrderId,
-      productId,
-      quantity,
-      unitCost,
-      total,
-      batchNumber: boundedString(row, 'batchNumber', 'PurchaseItems', rowNumber, 100),
-      expiryDate: dateValue(row, 'expiryDate', 'PurchaseItems', rowNumber),
-    };
-    const existing = id
-      ? await tx.purchaseItem.findFirst({
-          where: { id, purchaseOrder: { storeId } },
-          select: { id: true },
-        })
-      : null;
-    if (existing) {
-      await tx.purchaseItem.update({ where: { id: existing.id }, data });
-    } else {
-      await tx.purchaseItem.create({ data });
+      data: {
+        purchaseOrderId,
+        productId,
+        quantity,
+        unitCost,
+        total,
+        batchNumber: boundedString(row, 'batchNumber', 'PurchaseItems', rowNumber, 100),
+        expiryDate: dateValue(row, 'expiryDate', 'PurchaseItems', rowNumber),
+      },
+    });
+  }
+
+  // Group by parent PO so cross-store re-imports replace existing child lines instead of duplicating them
+  const byParent = new Map<string, typeof prepared>();
+  for (const entry of prepared) {
+    const list = byParent.get(entry.purchaseOrderId) ?? [];
+    list.push(entry);
+    byParent.set(entry.purchaseOrderId, list);
+  }
+  for (const [purchaseOrderId, group] of byParent.entries()) {
+    const incomingIds = group.map((g) => g.id).filter((v): v is string => Boolean(v));
+    const matchedRows =
+      incomingIds.length > 0
+        ? await tx.purchaseItem.findMany({
+            where: { id: { in: incomingIds }, purchaseOrder: { storeId } },
+            select: { id: true },
+          })
+        : [];
+    const matchedIdSet = new Set(matchedRows.map((m) => m.id));
+    if (matchedIdSet.size === 0) {
+      await tx.purchaseItem.deleteMany({ where: { purchaseOrderId } });
+    }
+    for (const entry of group) {
+      if (entry.id && matchedIdSet.has(entry.id)) {
+        await tx.purchaseItem.update({ where: { id: entry.id }, data: entry.data });
+      } else {
+        await tx.purchaseItem.create({ data: entry.data });
+      }
     }
   }
   return rows.length;
@@ -1559,9 +1764,24 @@ async function importSupplierPayments(
       notes: boundedString(row, 'notes', 'SupplierPayments', rowNumber, 500),
       ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
     };
-    const existing = id
-      ? await tx.supplierPayment.findFirst({ where: { id, storeId }, select: { id: true } })
-      : null;
+    const existing =
+      (id
+        ? await tx.supplierPayment.findFirst({ where: { id, storeId }, select: { id: true } })
+        : null) ??
+      (parsedCreatedAt
+        ? await tx.supplierPayment.findFirst({
+            where: {
+              storeId,
+              supplierId,
+              userId,
+              amount: data.amount,
+              method: data.method,
+              reference: data.reference,
+              createdAt: parsedCreatedAt,
+            },
+            select: { id: true },
+          })
+        : null);
     if (existing) {
       await tx.supplierPayment.update({ where: { id: existing.id }, data });
     } else {
@@ -1604,9 +1824,12 @@ async function importShifts(
       closedAt,
       notes: boundedString(row, 'notes', 'Shifts', rowNumber, 500),
     };
-    const existing = id
-      ? await tx.shift.findFirst({ where: { id, storeId }, select: { id: true } })
-      : null;
+    const existing =
+      (id ? await tx.shift.findFirst({ where: { id, storeId }, select: { id: true } }) : null) ??
+      (await tx.shift.findFirst({
+        where: { storeId, userId, openedAt: data.openedAt },
+        select: { id: true },
+      }));
     if (existing) {
       await tx.shift.update({ where: { id: existing.id }, data });
       track(maps.shiftsById, id, existing.id);
@@ -1725,6 +1948,22 @@ async function importSales(
         rowNumber
       );
     }
+    if ((status === 'VOIDED' || status === 'REFUNDED') && data.dueAmount > 0.01) {
+      migrationError(
+        'dueAmount',
+        'dueAmount must be 0 for VOIDED or REFUNDED sales',
+        'Sales',
+        rowNumber
+      );
+    }
+    if (data.dueAmount > data.totalAmount + 0.01) {
+      migrationError(
+        'dueAmount',
+        'dueAmount cannot exceed totalAmount',
+        'Sales',
+        rowNumber
+      );
+    }
     assertMoneyBalance(
       data.subtotal,
       data.discountAmount,
@@ -1753,6 +1992,23 @@ async function importSaleItems(
   maps: ImportMaps,
   storeId: string
 ): Promise<number> {
+  const prepared: Array<{
+    id: string | null;
+    saleId: string;
+    data: {
+      saleId: string;
+      productId: string;
+      quantity: number;
+      refundedQuantity: number;
+      unitName: string | null;
+      unitFactor: number;
+      unitPrice: number;
+      costPrice: number;
+      discount: number;
+      total: number;
+    };
+  }> = [];
+
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
     const rowNumber = index + 2;
@@ -1801,13 +2057,34 @@ async function importSaleItems(
         rowNumber
       );
     }
-    const existing = id
-      ? await tx.saleItem.findFirst({ where: { id, sale: { storeId } }, select: { id: true } })
-      : null;
-    if (existing) {
-      await tx.saleItem.update({ where: { id: existing.id }, data });
-    } else {
-      await tx.saleItem.create({ data });
+    prepared.push({ id, saleId, data });
+  }
+
+  const byParent = new Map<string, typeof prepared>();
+  for (const entry of prepared) {
+    const list = byParent.get(entry.saleId) ?? [];
+    list.push(entry);
+    byParent.set(entry.saleId, list);
+  }
+  for (const [saleId, group] of byParent.entries()) {
+    const incomingIds = group.map((g) => g.id).filter((v): v is string => Boolean(v));
+    const matchedRows =
+      incomingIds.length > 0
+        ? await tx.saleItem.findMany({
+            where: { id: { in: incomingIds }, sale: { storeId } },
+            select: { id: true },
+          })
+        : [];
+    const matchedIdSet = new Set(matchedRows.map((m) => m.id));
+    if (matchedIdSet.size === 0) {
+      await tx.saleItem.deleteMany({ where: { saleId } });
+    }
+    for (const entry of group) {
+      if (entry.id && matchedIdSet.has(entry.id)) {
+        await tx.saleItem.update({ where: { id: entry.id }, data: entry.data });
+      } else {
+        await tx.saleItem.create({ data: entry.data });
+      }
     }
   }
   return rows.length;
@@ -1848,9 +2125,24 @@ async function importSalePayments(
       notes: boundedString(row, 'notes', 'SalePayments', rowNumber, 500),
       ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
     };
-    const existing = id
-      ? await tx.salePayment.findFirst({ where: { id, storeId }, select: { id: true } })
-      : null;
+    const existing =
+      (id ? await tx.salePayment.findFirst({ where: { id, storeId }, select: { id: true } }) : null) ??
+      (parsedCreatedAt
+        ? await tx.salePayment.findFirst({
+            where: {
+              storeId,
+              saleId,
+              customerId,
+              userId,
+              method: data.method,
+              amount: data.amount,
+              type: data.type,
+              reference: data.reference,
+              createdAt: parsedCreatedAt,
+            },
+            select: { id: true },
+          })
+        : null);
     if (existing) {
       await tx.salePayment.update({ where: { id: existing.id }, data });
     } else {
@@ -1890,9 +2182,24 @@ async function importSaleAdjustments(
       ),
       ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
     };
-    const existing = id
-      ? await tx.saleAdjustment.findFirst({ where: { id, storeId }, select: { id: true } })
-      : null;
+    const existing =
+      (id
+        ? await tx.saleAdjustment.findFirst({ where: { id, storeId }, select: { id: true } })
+        : null) ??
+      (parsedCreatedAt
+        ? await tx.saleAdjustment.findFirst({
+            where: {
+              storeId,
+              saleId: data.saleId,
+              approverUserId: data.approverUserId,
+              type: data.type,
+              amount: data.amount,
+              paymentMethod: data.paymentMethod,
+              createdAt: parsedCreatedAt,
+            },
+            select: { id: true },
+          })
+        : null);
     if (existing) {
       await tx.saleAdjustment.update({ where: { id: existing.id }, data });
     } else {
@@ -1969,9 +2276,26 @@ async function importStockMovements(
         );
       }
     }
-    const existing = id
-      ? await tx.stockMovement.findFirst({ where: { id, storeId }, select: { id: true } })
-      : null;
+    const existing =
+      (id
+        ? await tx.stockMovement.findFirst({ where: { id, storeId }, select: { id: true } })
+        : null) ??
+      (parsedCreatedAt
+        ? await tx.stockMovement.findFirst({
+            where: {
+              storeId,
+              productId,
+              userId,
+              saleId,
+              type: data.type,
+              quantity: data.quantity,
+              previousStock: data.previousStock,
+              newStock: data.newStock,
+              createdAt: parsedCreatedAt,
+            },
+            select: { id: true },
+          })
+        : null);
     if (existing) {
       await tx.stockMovement.update({ where: { id: existing.id }, data });
     } else {
@@ -2004,9 +2328,20 @@ async function importExpenses(
       ...(parsedDate ? { date: parsedDate } : {}),
       ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
     };
-    const existing = id
-      ? await tx.expense.findFirst({ where: { id, storeId }, select: { id: true } })
-      : null;
+    const existing =
+      (id ? await tx.expense.findFirst({ where: { id, storeId }, select: { id: true } }) : null) ??
+      (parsedCreatedAt
+        ? await tx.expense.findFirst({
+            where: {
+              storeId,
+              userId,
+              category: data.category,
+              amount: data.amount,
+              createdAt: parsedCreatedAt,
+            },
+            select: { id: true },
+          })
+        : null);
     if (existing) {
       await tx.expense.update({ where: { id: existing.id }, data });
       track(maps.expensesById, id, existing.id);
@@ -2114,9 +2449,25 @@ async function importCashDrawerMovements(
       }
     }
 
-    const existing = id
-      ? await tx.cashDrawerMovement.findFirst({ where: { id, storeId }, select: { id: true } })
-      : null;
+    const existing =
+      (id
+        ? await tx.cashDrawerMovement.findFirst({ where: { id, storeId }, select: { id: true } })
+        : null) ??
+      (parsedCreatedAt
+        ? await tx.cashDrawerMovement.findFirst({
+            where: {
+              storeId,
+              shiftId,
+              saleId,
+              expenseId,
+              userId: data.userId,
+              type: data.type,
+              amount: data.amount,
+              createdAt: parsedCreatedAt,
+            },
+            select: { id: true },
+          })
+        : null);
     if (existing) {
       await tx.cashDrawerMovement.update({ where: { id: existing.id }, data });
     } else {
@@ -2140,49 +2491,102 @@ async function importSettings(
       where: { storeId },
       select: { mobileBankingQrUrl: true, logo: true },
     });
-    const rawQrUrl = assertSafeMediaUrl(
-      boundedString(row, 'mobileBankingQrUrl', 'Settings', rowNumber, 500_000),
-      'mobileBankingQrUrl',
-      'Settings',
-      rowNumber
-    );
-    const rawLogo = assertSafeMediaUrl(
-      boundedString(row, 'logo', 'Settings', rowNumber, 500_000),
-      'logo',
-      'Settings',
-      rowNumber
-    );
-    const data = {
-      businessName: boundedString(row, 'businessName', 'Settings', rowNumber, 200, true) as string,
-      businessNameMm: boundedString(row, 'businessNameMm', 'Settings', rowNumber, 200),
-      address: boundedString(row, 'address', 'Settings', rowNumber, 500),
-      phone: boundedString(row, 'phone', 'Settings', rowNumber, 40),
-      email: assertEmail(
-        boundedString(row, 'email', 'Settings', rowNumber, 200),
-        'email',
-        'Settings',
-        rowNumber
-      ),
-      taxRate: nonNegativeNumberValue(row, 'taxRate', 'Settings', rowNumber, true) as number,
-      currencySymbol: boundedString(row, 'currencySymbol', 'Settings', rowNumber, 10, true) as string,
-      loyaltyEnabled: booleanValue(row, 'loyaltyEnabled', 'Settings', rowNumber, true),
-      loyaltyEarnRate: positiveNumberValue(row, 'loyaltyEarnRate', 'Settings', rowNumber) ?? 1000,
-      loyaltyRedeemRate: positiveNumberValue(row, 'loyaltyRedeemRate', 'Settings', rowNumber) ?? 10,
-      mobileBankingName:
-        boundedString(row, 'mobileBankingName', 'Settings', rowNumber, 120) ?? 'KBZPay / WavePay',
-      mobileBankingQrUrl:
-        rawQrUrl === MEDIA_OMITTED_MARKER ? existingSettings?.mobileBankingQrUrl ?? null : rawQrUrl,
-      logo: rawLogo === MEDIA_OMITTED_MARKER ? existingSettings?.logo ?? null : rawLogo,
-      receiptFooter: boundedString(row, 'receiptFooter', 'Settings', rowNumber, 500),
-    };
-    if (data.taxRate > 100) {
+    const rawQrUrl = hasColumn(row, 'mobileBankingQrUrl')
+      ? assertSafeMediaUrl(
+          boundedString(row, 'mobileBankingQrUrl', 'Settings', rowNumber, 500_000),
+          'mobileBankingQrUrl',
+          'Settings',
+          rowNumber
+        )
+      : undefined;
+    const rawLogo = hasColumn(row, 'logo')
+      ? assertSafeMediaUrl(
+          boundedString(row, 'logo', 'Settings', rowNumber, 500_000),
+          'logo',
+          'Settings',
+          rowNumber
+        )
+      : undefined;
+    const businessName = boundedString(row, 'businessName', 'Settings', rowNumber, 200, true) as string;
+    const taxRate = nonNegativeNumberValue(row, 'taxRate', 'Settings', rowNumber, true) as number;
+    const currencySymbol = boundedString(row, 'currencySymbol', 'Settings', rowNumber, 10, true) as string;
+    if (taxRate > 100) {
       migrationError('taxRate', 'taxRate cannot exceed 100', 'Settings', rowNumber);
     }
-    await tx.settings.upsert({
-      where: { storeId },
-      create: { storeId, ...data },
-      update: data,
-    });
+    const parsedEmail = hasColumn(row, 'email')
+      ? assertEmail(
+          boundedString(row, 'email', 'Settings', rowNumber, 200),
+          'email',
+          'Settings',
+          rowNumber
+        )
+      : undefined;
+    const parsedLoyaltyEnabled =
+      hasColumn(row, 'loyaltyEnabled') && !isBlank(row.loyaltyEnabled)
+        ? booleanValue(row, 'loyaltyEnabled', 'Settings', rowNumber, true)
+        : undefined;
+    const parsedLoyaltyEarnRate = positiveNumberValue(row, 'loyaltyEarnRate', 'Settings', rowNumber);
+    const parsedLoyaltyRedeemRate = positiveNumberValue(row, 'loyaltyRedeemRate', 'Settings', rowNumber);
+    const parsedMobileBankingName = hasColumn(row, 'mobileBankingName')
+      ? boundedString(row, 'mobileBankingName', 'Settings', rowNumber, 120)
+      : undefined;
+
+    if (existingSettings) {
+      await tx.settings.update({
+        where: { storeId },
+        data: {
+          businessName,
+          taxRate,
+          currencySymbol,
+          ...(hasColumn(row, 'businessNameMm') && {
+            businessNameMm: boundedString(row, 'businessNameMm', 'Settings', rowNumber, 200),
+          }),
+          ...(hasColumn(row, 'address') && {
+            address: boundedString(row, 'address', 'Settings', rowNumber, 500),
+          }),
+          ...(hasColumn(row, 'phone') && {
+            phone: boundedString(row, 'phone', 'Settings', rowNumber, 40),
+          }),
+          ...(parsedEmail !== undefined && { email: parsedEmail }),
+          ...(parsedLoyaltyEnabled !== undefined && { loyaltyEnabled: parsedLoyaltyEnabled }),
+          ...(parsedLoyaltyEarnRate !== null && { loyaltyEarnRate: parsedLoyaltyEarnRate }),
+          ...(parsedLoyaltyRedeemRate !== null && { loyaltyRedeemRate: parsedLoyaltyRedeemRate }),
+          ...(parsedMobileBankingName !== undefined && {
+            mobileBankingName: parsedMobileBankingName ?? 'KBZPay / WavePay',
+          }),
+          ...(rawQrUrl !== undefined && {
+            mobileBankingQrUrl:
+              rawQrUrl === MEDIA_OMITTED_MARKER ? existingSettings.mobileBankingQrUrl : rawQrUrl,
+          }),
+          ...(rawLogo !== undefined && {
+            logo: rawLogo === MEDIA_OMITTED_MARKER ? existingSettings.logo : rawLogo,
+          }),
+          ...(hasColumn(row, 'receiptFooter') && {
+            receiptFooter: boundedString(row, 'receiptFooter', 'Settings', rowNumber, 500),
+          }),
+        },
+      });
+    } else {
+      await tx.settings.create({
+        data: {
+          storeId,
+          businessName,
+          businessNameMm: boundedString(row, 'businessNameMm', 'Settings', rowNumber, 200),
+          address: boundedString(row, 'address', 'Settings', rowNumber, 500),
+          phone: boundedString(row, 'phone', 'Settings', rowNumber, 40),
+          email: parsedEmail ?? null,
+          taxRate,
+          currencySymbol,
+          loyaltyEnabled: parsedLoyaltyEnabled ?? true,
+          loyaltyEarnRate: parsedLoyaltyEarnRate ?? 1000,
+          loyaltyRedeemRate: parsedLoyaltyRedeemRate ?? 10,
+          mobileBankingName: parsedMobileBankingName ?? 'KBZPay / WavePay',
+          mobileBankingQrUrl: rawQrUrl === MEDIA_OMITTED_MARKER ? null : (rawQrUrl ?? null),
+          logo: rawLogo === MEDIA_OMITTED_MARKER ? null : (rawLogo ?? null),
+          receiptFooter: boundedString(row, 'receiptFooter', 'Settings', rowNumber, 500),
+        },
+      });
+    }
   }
   return rows.length;
 }
@@ -2415,6 +2819,21 @@ async function importQuotationItems(
   maps: ImportMaps,
   storeId: string
 ): Promise<number> {
+  const prepared: Array<{
+    id: string | null;
+    quotationId: string;
+    data: {
+      quotationId: string;
+      productId: string;
+      quantity: number;
+      unitName: string | null;
+      unitFactor: number;
+      unitPrice: number;
+      discount: number;
+      total: number;
+    };
+  }> = [];
+
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
     const rowNumber = index + 2;
@@ -2437,26 +2856,47 @@ async function importQuotationItems(
     const total =
       nonNegativeNumberValue(row, 'total', 'QuotationItems', rowNumber) ??
       Math.max(0, Math.round((unitPrice * quantity - discount) * 100) / 100);
-    const data = {
+    prepared.push({
+      id,
       quotationId,
-      productId,
-      quantity,
-      unitName: boundedString(row, 'unitName', 'QuotationItems', rowNumber, 50),
-      unitFactor: positiveNumberValue(row, 'unitFactor', 'QuotationItems', rowNumber) ?? 1,
-      unitPrice,
-      discount,
-      total,
-    };
-    const existing = id
-      ? await tx.quotationItem.findFirst({
-          where: { id, quotation: { storeId } },
-          select: { id: true },
-        })
-      : null;
-    if (existing) {
-      await tx.quotationItem.update({ where: { id: existing.id }, data });
-    } else {
-      await tx.quotationItem.create({ data });
+      data: {
+        quotationId,
+        productId,
+        quantity,
+        unitName: boundedString(row, 'unitName', 'QuotationItems', rowNumber, 50),
+        unitFactor: positiveNumberValue(row, 'unitFactor', 'QuotationItems', rowNumber) ?? 1,
+        unitPrice,
+        discount,
+        total,
+      },
+    });
+  }
+
+  const byParent = new Map<string, typeof prepared>();
+  for (const entry of prepared) {
+    const list = byParent.get(entry.quotationId) ?? [];
+    list.push(entry);
+    byParent.set(entry.quotationId, list);
+  }
+  for (const [quotationId, group] of byParent.entries()) {
+    const incomingIds = group.map((g) => g.id).filter((v): v is string => Boolean(v));
+    const matchedRows =
+      incomingIds.length > 0
+        ? await tx.quotationItem.findMany({
+            where: { id: { in: incomingIds }, quotation: { storeId } },
+            select: { id: true },
+          })
+        : [];
+    const matchedIdSet = new Set(matchedRows.map((m) => m.id));
+    if (matchedIdSet.size === 0) {
+      await tx.quotationItem.deleteMany({ where: { quotationId } });
+    }
+    for (const entry of group) {
+      if (entry.id && matchedIdSet.has(entry.id)) {
+        await tx.quotationItem.update({ where: { id: entry.id }, data: entry.data });
+      } else {
+        await tx.quotationItem.create({ data: entry.data });
+      }
     }
   }
   return rows.length;
@@ -2665,12 +3105,18 @@ export async function importDataMigration(
       }
       const hasCreditRows =
         (rows.Customers ?? []).some(
-          (r) => (Number(r.creditBalance) || 0) > 0 || (Number(r.creditLimit) || 0) > 0
+          (r) =>
+            parseLoosePositiveNumber(r.creditBalance) || parseLoosePositiveNumber(r.creditLimit)
         ) ||
         (rows.Sales ?? []).some(
           (r) =>
             String(r.paymentMethod ?? '').trim().toUpperCase() === 'CREDIT' ||
-            (Number(r.dueAmount) || 0) > 0
+            parseLoosePositiveNumber(r.dueAmount)
+        ) ||
+        (rows.SalePayments ?? []).some(
+          (r) =>
+            String(r.method ?? '').trim().toUpperCase() === 'CREDIT' ||
+            String(r.type ?? '').trim().toUpperCase() === 'DEBT_REPAYMENT'
         );
       if (hasCreditRows && pf.creditLedger === false) {
         throw new DataMigrationError(
@@ -2680,9 +3126,10 @@ export async function importDataMigration(
         );
       }
       const hasLoyaltyRows =
-        (rows.Customers ?? []).some((r) => (Number(r.loyaltyPoints) || 0) > 0) ||
+        (rows.Customers ?? []).some((r) => parseLoosePositiveNumber(r.loyaltyPoints)) ||
         (rows.Sales ?? []).some(
-          (r) => (Number(r.pointsEarned) || 0) > 0 || (Number(r.pointsRedeemed) || 0) > 0
+          (r) =>
+            parseLoosePositiveNumber(r.pointsEarned) || parseLoosePositiveNumber(r.pointsRedeemed)
         );
       if (hasLoyaltyRows && pf.loyaltyPoints === false) {
         throw new DataMigrationError(

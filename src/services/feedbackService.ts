@@ -223,7 +223,8 @@ export async function replyToStoreFeedback(
   actorUserId: string
 ): Promise<AdminFeedbackDTO> {
   const now = new Date();
-  const replyText = input.adminReply?.trim() || null;
+  const hasReplyField = input.adminReply !== undefined;
+  const replyText = hasReplyField ? input.adminReply?.trim() || null : undefined;
 
   const updated = await prisma.$transaction(async (tx) => {
     const existing = await tx.storeFeedback.findUnique({
@@ -237,13 +238,16 @@ export async function replyToStoreFeedback(
       throw new ApiError('Feedback entry not found', 404);
     }
 
+    const nextReply = hasReplyField ? replyText : existing.adminReply;
     const row = await tx.storeFeedback.update({
       where: { id: feedbackId },
       data: {
         status: input.status,
-        adminReply: replyText,
-        repliedByUserId: replyText ? actorUserId : existing.repliedByUserId,
-        repliedAt: replyText ? now : existing.repliedAt,
+        ...(hasReplyField && {
+          adminReply: replyText,
+          repliedByUserId: replyText ? actorUserId : existing.repliedByUserId,
+          repliedAt: replyText ? now : existing.repliedAt,
+        }),
       },
       include: {
         store: { select: { id: true, name: true, slug: true, planCode: true } },
@@ -261,7 +265,7 @@ export async function replyToStoreFeedback(
         metadata: {
           feedbackId: row.id,
           status: row.status,
-          hasReply: Boolean(replyText),
+          hasReply: Boolean(nextReply),
         },
       },
       tx

@@ -124,22 +124,30 @@ export function computeRefundSettlement(input: RefundSettlementInput): RefundSet
   const debtReduction = roundMmk(Math.min(currentDue, refundAmount));
   const nonDebtRefund = roundMmk(Math.max(0, refundAmount - debtReduction));
 
-  let totalCashPaid = 0;
-  let totalMobilePaid = 0;
-  let totalCardPaid = 0;
+  let rawCashPaid = 0;
+  let rawMobilePaid = 0;
+  let rawCardPaid = 0;
+  let rawCreditIssued = 0;
   for (const p of input.payments) {
-    const amt = Math.max(0, roundMmk(p.amount));
+    const amt = Math.max(0, Number.isFinite(p.amount) ? p.amount : 0);
     if (amt <= 0) continue;
-    if (p.method === 'CASH') totalCashPaid = roundMmk(totalCashPaid + amt);
-    else if (p.method === 'MOBILE_BANKING') totalMobilePaid = roundMmk(totalMobilePaid + amt);
-    else if (p.method === 'CARD') totalCardPaid = roundMmk(totalCardPaid + amt);
+    if (p.method === 'CASH') rawCashPaid += amt;
+    else if (p.method === 'MOBILE_BANKING') rawMobilePaid += amt;
+    else if (p.method === 'CARD') rawCardPaid += amt;
+    else if (p.method === 'CREDIT') rawCreditIssued += amt;
   }
+  const totalCashPaid = roundMmk(rawCashPaid);
+  const totalMobilePaid = roundMmk(rawMobilePaid);
+  const totalCardPaid = roundMmk(rawCardPaid);
+  const totalCreditIssued = roundMmk(rawCreditIssued);
 
   const priorCashDrawerRefunds = Math.max(0, roundMmk(input.priorCashDrawerRefunds));
   const remainingCashLeg = Math.max(0, roundMmk(totalCashPaid - priorCashDrawerRefunds));
 
   let priorMobileRefunds = 0;
   let priorCardRefunds = 0;
+  let priorSplitTotal = 0;
+  let priorCreditAdjTotal = 0;
   for (const adj of input.priorAdjustments ?? []) {
     const amt = Math.max(0, roundMmk(adj.amount));
     if (amt <= 0) continue;
@@ -147,11 +155,46 @@ export function computeRefundSettlement(input: RefundSettlementInput): RefundSet
       priorMobileRefunds = roundMmk(priorMobileRefunds + amt);
     } else if (adj.paymentMethod === 'CARD') {
       priorCardRefunds = roundMmk(priorCardRefunds + amt);
+    } else if (adj.paymentMethod === 'CREDIT') {
+      priorCreditAdjTotal = roundMmk(priorCreditAdjTotal + amt);
+    } else if (adj.paymentMethod === 'SPLIT') {
+      priorSplitTotal = roundMmk(priorSplitTotal + amt);
     }
   }
 
-  const remainingMobileLeg = Math.max(0, roundMmk(totalMobilePaid - priorMobileRefunds));
-  const remainingCardLeg = Math.max(0, roundMmk(totalCardPaid - priorCardRefunds));
+  // Account for non-cash, non-debt refund portions inside prior SPLIT adjustments
+  const totalRepaidCredits = roundMmk(
+    input.payments
+      .filter((p) => p.type === 'DEBT_REPAYMENT')
+      .reduce((sum, p) => sum + Math.max(0, Number.isFinite(p.amount) ? p.amount : 0), 0)
+  );
+  const priorDebtReducedViaAdj = Math.max(
+    0,
+    roundMmk(totalCreditIssued - currentDue - totalRepaidCredits)
+  );
+  const priorDebtInSplit = Math.max(0, roundMmk(priorDebtReducedViaAdj - priorCreditAdjTotal));
+  const priorExplicitCashAdj = roundMmk(
+    (input.priorAdjustments ?? [])
+      .filter((a) => a.paymentMethod === 'CASH')
+      .reduce((sum, a) => sum + Math.max(0, roundMmk(a.amount)), 0)
+  );
+  const priorCashInSplit = Math.max(0, roundMmk(priorCashDrawerRefunds - priorExplicitCashAdj));
+  let priorNonCashInSplit = Math.max(
+    0,
+    roundMmk(priorSplitTotal - priorDebtInSplit - priorCashInSplit)
+  );
+
+  let remainingMobileLeg = Math.max(0, roundMmk(totalMobilePaid - priorMobileRefunds));
+  let remainingCardLeg = Math.max(0, roundMmk(totalCardPaid - priorCardRefunds));
+  if (priorNonCashInSplit > 0) {
+    const mobileDrain = Math.min(remainingMobileLeg, priorNonCashInSplit);
+    remainingMobileLeg = roundMmk(remainingMobileLeg - mobileDrain);
+    priorNonCashInSplit = roundMmk(priorNonCashInSplit - mobileDrain);
+    if (priorNonCashInSplit > 0) {
+      const cardDrain = Math.min(remainingCardLeg, priorNonCashInSplit);
+      remainingCardLeg = roundMmk(remainingCardLeg - cardDrain);
+    }
+  }
   const totalTrackedNonCash = roundMmk(remainingMobileLeg + remainingCardLeg);
   const totalTrackedPaid = roundMmk(remainingCashLeg + totalTrackedNonCash);
 

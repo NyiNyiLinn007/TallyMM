@@ -47,7 +47,7 @@ export async function listActivePromotions(
       endDate: { gte: now },
     },
     include: promotionInclude,
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
   });
   return serializePrismaData(promos).map((p) => ({
     ...p,

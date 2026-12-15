@@ -865,4 +865,33 @@ describe('Audit v4 Lifecycle, Trial Sync, Promo Scaling & Password Hardening Inv
       true
     );
   });
+
+  it('honors Store Owner customizations to built-in MANAGER & CASHIER roles instead of short-circuiting on systemKey (M-1)', () => {
+    const restrictedManager = normalizeRolePermissions({
+      ...MANAGER_PERMISSIONS,
+      modules: {
+        ...MANAGER_PERMISSIONS.modules,
+        sales: { view: true, edit: false, delete: false },
+        shifts: { view: true, edit: true, delete: false },
+        reports: { view: false, edit: false, delete: false },
+        quotations: { view: true, edit: true, delete: false },
+        customers: { view: true, edit: false, delete: false },
+      },
+    });
+    assert.equal(canViewAllStoreSales(restrictedManager, false, 'MANAGER'), false);
+    assert.equal(canViewAllStoreShifts(restrictedManager, false, 'MANAGER'), false);
+    assert.equal(canOverrideOtherShifts(restrictedManager, false, 'MANAGER'), false);
+    assert.equal(canManageAllQuotations(restrictedManager, false, 'MANAGER'), false);
+    assert.equal(canManageCustomerCredit(restrictedManager, false, 'MANAGER'), false);
+
+    // Owner explicitly granting customers:delete to Cashier allows credit management
+    const promotedCashier = normalizeRolePermissions({
+      ...CASHIER_PERMISSIONS,
+      modules: {
+        ...CASHIER_PERMISSIONS.modules,
+        customers: { view: true, edit: true, delete: true },
+      },
+    });
+    assert.equal(canManageCustomerCredit(promotedCashier, false, 'CASHIER'), true);
+  });
 });

@@ -70,8 +70,16 @@ export function computeNetSalePaymentLegs(
     }
   }
 
-  // 3. Pro-rate any remaining refund (e.g., SPLIT or non-cash refunded in CASH)
-  //    across this sale's remaining positive checkout legs so sum(legs) === targetTotal
+  // 3. For remaining SPLIT / mixed refund allocation, drain CASH before non-cash legs
+  //    (matching computeRefundSettlement & cash drawer outflow priority), then pro-rate any remainder.
+  if (refundToAllocate > 0.005) {
+    const cashAmt = result.get('CASH') ?? 0;
+    if (cashAmt > 0) {
+      const cashSub = Math.min(cashAmt, refundToAllocate);
+      result.set('CASH', cashAmt - cashSub);
+      refundToAllocate -= cashSub;
+    }
+  }
   if (refundToAllocate > 0.005) {
     const remainingSum = Array.from(result.values()).reduce((s, v) => s + v, 0);
     if (remainingSum > 0) {
@@ -116,7 +124,7 @@ export async function generateSalesAndProfitReport(
   const activeStatuses = ['COMPLETED', 'PARTIALLY_REFUNDED'];
 
   // Single parallel round-trip (take 10001 to enforce the 10,000-row cap without an extra COUNT query)
-  const [sales, expenses] = await Promise.all([
+  const [sales, expenses, crossPeriodRefundAgg] = await Promise.all([
     prisma.sale.findMany({
       where: {
         storeId,
@@ -168,6 +176,15 @@ export async function generateSalesAndProfitReport(
         date: true,
         category: true,
       },
+    }),
+    prisma.saleAdjustment.aggregate({
+      where: {
+        storeId,
+        createdAt: { gte: start, lte: end },
+        sale: { createdAt: { lt: start } },
+      },
+      _sum: { amount: true },
+      _count: { _all: true },
     }),
   ]);
 
@@ -465,6 +482,8 @@ export async function generateSalesAndProfitReport(
       netProfit: Math.round(netProfit),
       totalSalesCount,
       averageSaleValue: Math.round(averageSaleValue),
+      crossPeriodRefundCount: crossPeriodRefundAgg._count._all,
+      crossPeriodRefundAmount: Math.round(toNumber(crossPeriodRefundAgg._sum.amount)),
     },
     dailySales,
     paymentBreakdown,
