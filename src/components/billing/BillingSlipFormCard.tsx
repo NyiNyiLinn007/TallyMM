@@ -12,6 +12,7 @@ import {
   type PlanConfigDTO,
 } from '@/lib/planHelpers';
 import { CheckCircle2, Package, Sparkles, Store, Upload, Users, X, ZoomIn } from '@/components/ui/Icons';
+import { NumericInput } from '@/components/ui/NumericInput';
 import {
   getSlipSubmitErrorMessage,
   type BillingPaymentConfig,
@@ -322,14 +323,13 @@ export function BillingSlipFormCard({
                   : `Products (+${packSize}/pk)`}{' '}
                 ({formatCurrency(productPackPrice)})
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
                 max={200}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={extraProductQty}
-                onChange={(e) => setExtraProductQty(Math.max(0, Math.min(200, Number(e.target.value) || 0)))}
+                onValueChange={setExtraProductQty}
               />
               {extraProductQty > 0 && (
                 <span style={{ fontSize: 11, color: 'var(--primary)', marginTop: 2 }}>
@@ -343,14 +343,13 @@ export function BillingSlipFormCard({
                 <Users size={13} />
                 {t('Extra Staff Users', 'ဝန်ထမ်းအပို')} ({formatCurrency(userUnitPrice)})
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
                 max={100}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={extraUserQty}
-                onChange={(e) => setExtraUserQty(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+                onValueChange={setExtraUserQty}
               />
             </div>
 
@@ -359,14 +358,13 @@ export function BillingSlipFormCard({
                 <Store size={13} />
                 {t('Extra Branches', 'ဆိုင်ခွဲအပို')} ({formatCurrency(branchUnitPrice)})
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
                 max={50}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={extraBranchQty}
-                onChange={(e) => setExtraBranchQty(Math.max(0, Math.min(50, Number(e.target.value) || 0)))}
+                onValueChange={setExtraBranchQty}
               />
             </div>
           </div>

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { NumericInput } from '@/components/ui/NumericInput';
 import { useToast } from '@/contexts/ToastContext';
 import { formatDate } from '@/lib/utils';
 import { escapeCsvCell } from '@/lib/csv';
@@ -212,40 +213,40 @@ export function AdminVouchersTab({ plans }: AdminVouchersTabProps) {
 
           <div className="input-group">
             <label className="input-label">{t('Duration (Days)', 'သက်တမ်း (ရက်)')}</label>
-            <input
-              type="number"
+            <NumericInput
               min={1}
               max={3650}
+              emptyFallback={30}
               className="input"
               style={{ fontFamily: 'var(--font-mono)' }}
               value={durationDays}
-              onChange={(e) => setDurationDays(Math.max(1, Number(e.target.value) || 30))}
+              onValueChange={setDurationDays}
             />
           </div>
 
           <div className="input-group">
             <label className="input-label">{t('Quantity (1–50)', 'အရေအတွက် (၁–၅၀)')}</label>
-            <input
-              type="number"
+            <NumericInput
               min={1}
               max={50}
+              emptyFallback={1}
               className="input"
               style={{ fontFamily: 'var(--font-mono)' }}
               value={quantity}
-              onChange={(e) => setQuantity(Math.min(50, Math.max(1, Number(e.target.value) || 1)))}
+              onValueChange={setQuantity}
             />
           </div>
 
           <div className="input-group">
             <label className="input-label">{t('Max Uses / Code', 'ကုဒ်တစ်ခု သုံးနိုင်ကြိမ်')}</label>
-            <input
-              type="number"
+            <NumericInput
               min={1}
               max={1000}
+              emptyFallback={1}
               className="input"
               style={{ fontFamily: 'var(--font-mono)' }}
               value={maxUses}
-              onChange={(e) => setMaxUses(Math.max(1, Number(e.target.value) || 1))}
+              onValueChange={setMaxUses}
             />
           </div>
 

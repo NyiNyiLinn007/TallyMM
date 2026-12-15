@@ -20,6 +20,7 @@ import {
   parseMyanmarDateBoundary,
   roundQuantity,
 } from '@/lib/utils';
+import { parseIntegerInputDraft } from '@/lib/number';
 import { summarizeShiftCash } from '@/lib/shiftUtils';
 import { buildCode128Bars, encodeCode128BCodes } from '@/lib/barcode';
 import { getCartLineKey, useCartStore } from '@/store/cartStore';
@@ -1752,5 +1753,38 @@ describe('Audit v2 Critical & High Regressions', () => {
       }).allowed,
       false
     );
+  });
+
+  it('parses integer drafts without sticky-zero friction while clamping ranges cleanly', () => {
+    // Clearing "0" leaves display empty while returning fallback 0 for live totals
+    assert.deepEqual(parseIntegerInputDraft('', { min: 0, max: 200 }), {
+      display: '',
+      numericValue: 0,
+      isEmpty: true,
+    });
+    // Typing "2" right after "0" strips the leading zero ("02" -> "2")
+    assert.deepEqual(parseIntegerInputDraft('02', { min: 0, max: 200 }), {
+      display: '2',
+      numericValue: 2,
+      isEmpty: false,
+    });
+    // Exceeding max clamps both display and numeric value
+    assert.deepEqual(parseIntegerInputDraft('350', { min: 0, max: 200 }), {
+      display: '200',
+      numericValue: 200,
+      isEmpty: false,
+    });
+    // Min >= 1 fields (e.g. voucher duration) allow empty display while returning fallback
+    assert.deepEqual(parseIntegerInputDraft('', { min: 1, max: 3650, emptyFallback: 30 }), {
+      display: '',
+      numericValue: 30,
+      isEmpty: true,
+    });
+    // Typing "0" in a min=1 field shows "0" until blur while clamping submitted value to 1
+    assert.deepEqual(parseIntegerInputDraft('0', { min: 1, max: 50 }), {
+      display: '0',
+      numericValue: 1,
+      isEmpty: false,
+    });
   });
 });

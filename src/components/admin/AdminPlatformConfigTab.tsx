@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { NumericInput } from '@/components/ui/NumericInput';
 import { useToast } from '@/contexts/ToastContext';
 import { resizeImageToDataUrl } from '@/lib/image';
 import type { PlanConfigDTO, PlatformConfigDTO } from '@/lib/planHelpers';
@@ -137,27 +138,25 @@ export function AdminPlatformConfigTab({
 
             <div className="input-group">
               <label className="input-label">{t('Default Trial Days', 'အစမ်းသုံး ရက်အရေအတွက်')}</label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
                 max={365}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={config.defaultTrialDays}
-                onChange={(e) => updateField('defaultTrialDays', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateField('defaultTrialDays', v)}
               />
             </div>
 
             <div className="input-group">
               <label className="input-label">{t('Grace Period Days (Past Due)', 'သက်တမ်းလွန် ယာယီရက် (Grace Days)')}</label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
                 max={90}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={config.gracePeriodDays}
-                onChange={(e) => updateField('gracePeriodDays', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateField('gracePeriodDays', v)}
               />
             </div>
           </div>
@@ -217,15 +216,14 @@ export function AdminPlatformConfigTab({
                 <Package size={13} />
                 {t('Product Pack Size (Items)', 'ကုန်ပစ္စည်း ၁ ထုပ် အရေအတွက်')}
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={1}
                 max={10000}
-                step={1}
+                emptyFallback={50}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={config.extraProductPackSize}
-                onChange={(e) => updateField('extraProductPackSize', Math.max(1, Number(e.target.value) || 50))}
+                onValueChange={(v) => updateField('extraProductPackSize', v)}
               />
             </div>
 
@@ -234,14 +232,12 @@ export function AdminPlatformConfigTab({
                 <Package size={13} />
                 {t('Extra Products — Monthly (MMK)', 'ကုန်ပစ္စည်း +၁ ထုပ် (လစဉ် ကျပ်)')}
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
-                step={500}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={config.extraProductMonthlyMmk}
-                onChange={(e) => updateField('extraProductMonthlyMmk', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateField('extraProductMonthlyMmk', v)}
               />
             </div>
 
@@ -250,40 +246,34 @@ export function AdminPlatformConfigTab({
                 <Package size={13} />
                 {t('Extra Products — Yearly (MMK)', 'ကုန်ပစ္စည်း +၁ ထုပ် (နှစ်စဉ် ကျပ်)')}
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
-                step={1000}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={config.extraProductYearlyMmk}
-                onChange={(e) => updateField('extraProductYearlyMmk', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateField('extraProductYearlyMmk', v)}
               />
             </div>
 
             <div className="input-group">
               <label className="input-label">{t('Extra User — Monthly (MMK)', 'ဝန်ထမ်း +၁ ဦး (လစဉ် ကျပ်)')}</label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
-                step={500}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={config.extraUserMonthlyMmk}
-                onChange={(e) => updateField('extraUserMonthlyMmk', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateField('extraUserMonthlyMmk', v)}
               />
             </div>
 
             <div className="input-group">
               <label className="input-label">{t('Extra User — Yearly (MMK)', 'ဝန်ထမ်း +၁ ဦး (နှစ်စဉ် ကျပ်)')}</label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
-                step={1000}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={config.extraUserYearlyMmk}
-                onChange={(e) => updateField('extraUserYearlyMmk', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateField('extraUserYearlyMmk', v)}
               />
             </div>
 
@@ -292,14 +282,12 @@ export function AdminPlatformConfigTab({
                 <Store size={13} />
                 {t('Extra Branch — Monthly (MMK)', 'ဆိုင်ခွဲ +၁ ခု (လစဉ် ကျပ်)')}
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
-                step={1000}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={config.extraBranchMonthlyMmk}
-                onChange={(e) => updateField('extraBranchMonthlyMmk', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateField('extraBranchMonthlyMmk', v)}
               />
             </div>
 
@@ -308,14 +296,12 @@ export function AdminPlatformConfigTab({
                 <Store size={13} />
                 {t('Extra Branch — Yearly (MMK)', 'ဆိုင်ခွဲ +၁ ခု (နှစ်စဉ် ကျပ်)')}
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
-                step={5000}
                 className="input"
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={config.extraBranchYearlyMmk}
-                onChange={(e) => updateField('extraBranchYearlyMmk', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateField('extraBranchYearlyMmk', v)}
               />
             </div>
           </div>

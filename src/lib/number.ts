@@ -44,3 +44,62 @@ function serializeValue(value: unknown): unknown {
 export function serializePrismaData<T>(value: T): SerializedPrisma<T> {
   return serializeValue(value) as SerializedPrisma<T>;
 }
+
+export interface ParseIntegerDraftOptions {
+  min?: number;
+  max?: number;
+  emptyFallback?: number;
+}
+
+export interface ParsedIntegerDraft {
+  display: string;
+  numericValue: number;
+  isEmpty: boolean;
+}
+
+function clampInteger(value: number, min?: number, max?: number): number {
+  let result = Math.trunc(value);
+  if (min !== undefined && result < min) result = min;
+  if (max !== undefined && result > max) result = max;
+  return result;
+}
+
+/**
+ * Pure parser for controlled integer inputs that allows clearing the field completely
+ * (no sticky "0" or sticky min while typing) and strips redundant leading zeros ("02" -> "2").
+ */
+export function parseIntegerInputDraft(
+  raw: string,
+  options: ParseIntegerDraftOptions = {}
+): ParsedIntegerDraft {
+  const { min = 0, max, emptyFallback } = options;
+  const fallback = clampInteger(emptyFallback ?? min, min, max);
+  const digits = raw.replace(/[^0-9]/g, '');
+
+  if (digits.length === 0) {
+    return {
+      display: '',
+      numericValue: fallback,
+      isEmpty: true,
+    };
+  }
+
+  const normalized = digits.replace(/^0+(?=\d)/, '');
+  const parsed = Number.parseInt(normalized, 10);
+  if (!Number.isFinite(parsed)) {
+    return {
+      display: '',
+      numericValue: fallback,
+      isEmpty: true,
+    };
+  }
+
+  const displayNumber = max !== undefined ? Math.min(max, parsed) : parsed;
+  const numericValue = clampInteger(displayNumber, min, max);
+
+  return {
+    display: String(displayNumber),
+    numericValue,
+    isEmpty: false,
+  };
+}

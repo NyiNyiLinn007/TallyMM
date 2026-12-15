@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { NumericInput } from '@/components/ui/NumericInput';
 import { useToast } from '@/contexts/ToastContext';
 import { formatCurrency } from '@/lib/utils';
 import {
@@ -241,29 +242,25 @@ export function AdminPlansTab({ initialPlans, onPlansUpdated }: AdminPlansTabPro
 
             <div className="input-group">
               <label className="input-label">{t('Monthly Price (MMK)', 'လစဉ်ကြေး (ကျပ်)')}</label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
-                step={500}
                 className="input"
                 disabled={activePlan.code === 'FREE'}
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={activePlan.code === 'FREE' ? 0 : activePlan.monthlyPriceMmk}
-                onChange={(e) => updateLocalField('monthlyPriceMmk', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateLocalField('monthlyPriceMmk', v)}
               />
             </div>
 
             <div className="input-group">
               <label className="input-label">{t('Yearly Price (MMK)', 'နှစ်စဉ်ကြေး (ကျပ်)')}</label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
-                step={1000}
                 className="input"
                 disabled={activePlan.code === 'FREE'}
                 style={{ fontFamily: 'var(--font-mono)' }}
                 value={activePlan.code === 'FREE' ? 0 : activePlan.yearlyPriceMmk}
-                onChange={(e) => updateLocalField('yearlyPriceMmk', Math.max(0, Number(e.target.value) || 0))}
+                onValueChange={(v) => updateLocalField('yearlyPriceMmk', v)}
               />
             </div>
 

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { NumericInput } from '@/components/ui/NumericInput';
 import { useToast } from '@/contexts/ToastContext';
 import { formatDate } from '@/lib/utils';
 import type { PlanConfigDTO } from '@/lib/planHelpers';
@@ -546,39 +547,35 @@ export function AdminStoresTab({
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: 'var(--space-sm)', alignItems: 'end' }}>
                 <div className="input-group">
                   <label className="input-label">{t('Extra Products', 'ကုန်ပစ္စည်းအပို')}</label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     max={500000}
-                    step={50}
                     className="input"
                     style={{ fontFamily: 'var(--font-mono)' }}
                     value={editExtraProducts}
-                    onChange={(e) => setEditExtraProducts(Math.max(0, Number(e.target.value) || 0))}
+                    onValueChange={setEditExtraProducts}
                   />
                 </div>
                 <div className="input-group">
                   <label className="input-label">{t('Extra Users', 'ဝန်ထမ်းအပို')}</label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     max={500}
                     className="input"
                     style={{ fontFamily: 'var(--font-mono)' }}
                     value={editExtraUsers}
-                    onChange={(e) => setEditExtraUsers(Math.max(0, Number(e.target.value) || 0))}
+                    onValueChange={setEditExtraUsers}
                   />
                 </div>
                 <div className="input-group">
                   <label className="input-label">{t('Extra Branches', 'ဆိုင်ခွဲအပို')}</label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     max={200}
                     className="input"
                     style={{ fontFamily: 'var(--font-mono)' }}
                     value={editExtraBranches}
-                    onChange={(e) => setEditExtraBranches(Math.max(0, Number(e.target.value) || 0))}
+                    onValueChange={setEditExtraBranches}
                   />
                 </div>
                 <div className="input-group">
