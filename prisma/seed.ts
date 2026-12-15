@@ -10,16 +10,13 @@ const prisma = new PrismaClient();
 
 async function main() {
   // Production safety guard
-  const allowDemoSeed =
-    process.env.TALLYMM_ALLOW_DEMO_SEED === 'true' ||
-    process.env.SHWEPOS_ALLOW_DEMO_SEED === 'true';
-  if (process.env.NODE_ENV === 'production' || !allowDemoSeed) {
+  if (process.env.NODE_ENV === 'production' || process.env.TALLYMM_ALLOW_DEMO_SEED !== 'true') {
     console.error('⛔ DANGER: Seed script should NOT run in production!');
     console.error('   This will DELETE all data. Set NODE_ENV to something else if you really mean it.');
     process.exit(1);
   }
 
-  const seedPassword = process.env.TALLYMM_SEED_PASSWORD || process.env.SHWEPOS_SEED_PASSWORD;
+  const seedPassword = process.env.TALLYMM_SEED_PASSWORD;
   if (!seedPassword || !/^(?=.*[A-Za-z])(?=.*\d).{8,256}$/.test(seedPassword)) {
     throw new Error('TALLYMM_SEED_PASSWORD must be 8-256 characters and contain a letter and number.');
   }

@@ -6,7 +6,7 @@
 export type PrintPaperSize = '80mm' | '58mm' | 'A4' | 'label-50x30' | 'label-40x30';
 export type ThermalReceiptPaperSize = '80mm' | '58mm';
 
-const THERMAL_PAPER_STORAGE_KEY = 'shwepos-thermal-paper-size';
+const THERMAL_PAPER_STORAGE_KEY = 'tallymm-thermal-paper-size';
 
 export function getSavedThermalPaperSize(): ThermalReceiptPaperSize {
   if (typeof window === 'undefined') return '80mm';
@@ -315,14 +315,14 @@ export function printElementById(
   const title = options?.title || document.title || 'TallyMM Print';
 
   // Remove any previous print iframe
-  const existingIframe = document.getElementById('shwepos-print-frame');
+  const existingIframe = document.getElementById('tallymm-print-frame');
   if (existingIframe && existingIframe.parentNode) {
     existingIframe.parentNode.removeChild(existingIframe);
   }
 
   // Position off-screen with real layout dimensions so SVG/flex compute accurately across all browsers
   const iframe = document.createElement('iframe');
-  iframe.id = 'shwepos-print-frame';
+  iframe.id = 'tallymm-print-frame';
   iframe.setAttribute('aria-hidden', 'true');
   iframe.style.position = 'fixed';
   iframe.style.left = '-9999px';

@@ -24,7 +24,7 @@ import {
 
 export { computeEffectivePlanCode };
 
-export const ACTIVE_STORE_COOKIE = 'shwepos_active_store';
+export const ACTIVE_STORE_COOKIE = 'tallymm_active_store';
 
 export interface StoreSummary {
   id: string;

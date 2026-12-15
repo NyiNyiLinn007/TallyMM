@@ -224,7 +224,7 @@ export default function POSClient({
               );
               return;
             }
-            window.open('/pos/display', 'shwepos-customer-display', 'width=1024,height=768');
+            window.open('/pos/display', 'tallymm-customer-display', 'width=1024,height=768');
           }}
           onOpenShortcuts={() => setShowShortcutsModal(true)}
         />

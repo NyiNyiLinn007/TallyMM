@@ -61,7 +61,7 @@ interface OfflineQueueState {
   syncAllQueuedSales: () => Promise<SyncQueueResult>;
 }
 
-const STORE_QUEUE_PREFIX = 'shwepos-offline-queue-store:';
+const STORE_QUEUE_PREFIX = 'tallymm-offline-queue-store:';
 
 function readStoreQueueBucket(storeId: string): {
   queuedSales: QueuedSalePayload[];
@@ -410,7 +410,7 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
       },
     }),
     {
-      name: 'shwepos-offline-sales-queue',
+      name: 'tallymm-offline-sales-queue',
       partialize: (state) => ({
         storeId: state.storeId,
         scopeKey: state.scopeKey,

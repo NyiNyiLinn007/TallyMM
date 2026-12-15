@@ -175,8 +175,8 @@ export default function Sidebar({
     useSettingsStore.getState().resetForStore('');
     clearCustomerDisplayStorage();
     try {
-      window.localStorage.removeItem('shwepos-settings');
-      window.sessionStorage.removeItem('shwepos-prefill-po');
+      window.localStorage.removeItem('tallymm-settings');
+      window.sessionStorage.removeItem('tallymm-prefill-po');
     } catch {
       // ignore storage errors
     }
@@ -190,9 +190,7 @@ export default function Sidebar({
   };
 
   const displayBrand = businessName || activeStore.name;
-  const isDefaultPlatformBrand =
-    displayBrand.trim().toLowerCase() === 'tallymm' ||
-    displayBrand.trim().toLowerCase() === 'shwepos';
+  const isDefaultPlatformBrand = displayBrand.trim().toLowerCase() === 'tallymm';
 
   return (
     <>

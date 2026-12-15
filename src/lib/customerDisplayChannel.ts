@@ -28,9 +28,9 @@ export interface CustomerDisplayPayload {
   updatedAt: number;
 }
 
-const ACTIVE_STORE_KEY = 'shwepos-active-store-id';
-const BASE_CHANNEL_NAME = 'shwepos-customer-display-v1';
-const BASE_STORAGE_KEY = 'shwepos-customer-display-snapshot';
+const ACTIVE_STORE_KEY = 'tallymm-active-store-id';
+const BASE_CHANNEL_NAME = 'tallymm-customer-display-v1';
+const BASE_STORAGE_KEY = 'tallymm-customer-display-snapshot';
 
 export function setActiveCustomerDisplayStoreId(storeId: string): void {
   if (typeof window === 'undefined') return;

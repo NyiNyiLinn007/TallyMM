@@ -141,7 +141,7 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ lowStockRefreshKey: state.lowStockRefreshKey + 1 })),
     }),
     {
-      name: 'shwepos-app-store',
+      name: 'tallymm-app-store',
       version: 3,
       migrate: (persistedState: unknown, version: number) => {
         const state = (persistedState ?? {}) as Record<string, unknown>;

@@ -27,7 +27,7 @@ function resolveOtpPepper(): string {
   if (process.env.NODE_ENV === 'production') {
     throw new ApiError('Authentication secret is not configured on the server.', 500);
   }
-  return 'shwepos-otp-pepper';
+  return 'tallymm-otp-pepper';
 }
 
 export function hashOtpToken(

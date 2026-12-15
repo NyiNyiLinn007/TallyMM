@@ -87,7 +87,7 @@ export const useSettingsStore = create<SettingsState>()(
         }),
     }),
     {
-      name: 'shwepos-settings',
+      name: 'tallymm-settings',
       partialize: (state) => ({
         storeId: state.storeId,
         businessName: state.businessName,

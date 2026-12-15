@@ -55,9 +55,9 @@ export function PurchasesClient({
   useEffect(() => {
     if (!canEdit) return;
     try {
-      const raw = sessionStorage.getItem('shwepos-prefill-po');
+      const raw = sessionStorage.getItem('tallymm-prefill-po');
       if (raw) {
-        sessionStorage.removeItem('shwepos-prefill-po');
+        sessionStorage.removeItem('tallymm-prefill-po');
         const parsed = JSON.parse(raw) as
           | PurchasePrefillItem[]
           | { storeId?: string; items?: PurchasePrefillItem[] };

@@ -20,8 +20,8 @@ function clearResidualClientTenantState() {
   useSettingsStore.getState().resetForStore('');
   clearCustomerDisplayStorage();
   try {
-    window.localStorage.removeItem('shwepos-settings');
-    window.sessionStorage.removeItem('shwepos-prefill-po');
+    window.localStorage.removeItem('tallymm-settings');
+    window.sessionStorage.removeItem('tallymm-prefill-po');
   } catch {
     // ignore storage errors
   }

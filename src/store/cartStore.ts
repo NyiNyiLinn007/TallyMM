@@ -63,7 +63,7 @@ interface CartBucketSnapshot {
   heldBills: HeldBill[];
 }
 
-const STORE_CART_BUCKET_PREFIX = 'shwepos-cart-store-bucket:';
+const STORE_CART_BUCKET_PREFIX = 'tallymm-cart-store-bucket:';
 
 function emptyCartSnapshot(): CartBucketSnapshot {
   return {
@@ -211,7 +211,7 @@ export const useCartStore = create<CartState>()(
                 window.localStorage.removeItem(`${STORE_CART_BUCKET_PREFIX}${prevScopeKey}`);
               }
             }
-            window.localStorage.removeItem('shwepos-cart-store');
+            window.localStorage.removeItem('tallymm-cart-store');
           } catch {
             // ignore storage errors
           }
@@ -731,7 +731,7 @@ export const useCartStore = create<CartState>()(
       },
     }),
     {
-      name: 'shwepos-cart-store',
+      name: 'tallymm-cart-store',
       partialize: (state) => ({
         storeId: state.storeId,
         scopeKey: state.scopeKey,

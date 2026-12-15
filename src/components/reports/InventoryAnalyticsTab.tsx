@@ -84,7 +84,7 @@ export function InventoryAnalyticsTab({
     }));
     try {
       sessionStorage.setItem(
-        'shwepos-prefill-po',
+        'tallymm-prefill-po',
         JSON.stringify({ storeId: storeId ?? null, items: payload })
       );
     } catch {
