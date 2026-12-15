@@ -4,6 +4,7 @@ import { ApiError } from '@/lib/apiAuth';
 import { computeEffectivePlanCode, type PlanFeatureKey } from '@/lib/permissions';
 import { getPlanConfig, getPlatformConfig } from '@/lib/planCache';
 import {
+  capBranchInheritedPeriodEnd,
   computeActiveAddonSlots,
   evaluateQuotaUsage,
   getMyanmarCurrentMonthRange,
@@ -246,6 +247,11 @@ export async function resolveUserStoreBranchEntitlement(
       ) {
         qualifyingStore = {
           ...membership.store,
+          currentPeriodEnd: capBranchInheritedPeriodEnd({
+            planPeriodEnd: membership.store.currentPeriodEnd,
+            planMaxStores: baseLimit,
+            extraBranchSlotsEndsAt: membership.store.extraBranchSlotsEndsAt,
+          }),
           subscriptionStatus: effectiveStatus,
           graceEndsAt:
             effectiveStatus === 'PAST_DUE' ? computedGraceEnd : membership.store.graceEndsAt,
@@ -536,14 +542,11 @@ export async function downgradeInheritedMultiBranchSiblings(
 
   let downgraded = 0;
   for (const sib of siblings) {
-    const isMultiBranchTier =
-      isUnlimitedQuota(sib.plan.maxStores) || sib.plan.maxStores > 1;
-    if (!isMultiBranchTier) continue;
-
-    // Preserve sibling if it paid for or redeemed its own active multi-branch subscription invoice
+    // Preserve sibling only if it paid for or redeemed its own active PLAN_UPGRADE/VOUCHER subscription invoice
     const ownActiveInvoice = await tx.subscriptionInvoice.findFirst({
       where: {
         storeId: sib.id,
+        requestType: 'PLAN_UPGRADE',
         planCode: sib.planCode,
         periodEnd: { gt: now },
       },

@@ -5,6 +5,8 @@ import { ApiError } from '@/lib/apiAuth';
 import { toNumber } from '@/lib/number';
 import { computeEffectivePlanCode, normalizePlanFeatures } from '@/lib/permissions';
 import {
+  capBranchInheritedPeriodEnd,
+  computeActiveAddonSlots,
   computeNextSubscriptionPeriod,
   downgradeInheritedMultiBranchSiblings,
   getAllPlanConfigs,
@@ -1019,16 +1021,37 @@ export async function updateAdminStore(
       },
     });
 
+    const hadActiveExtraBranches =
+      computeActiveAddonSlots({
+        effectivePlanCode: existing.planCode,
+        extraUserSlots: 0,
+        extraUserSlotsEndsAt: null,
+        extraBranchSlots: existing.extraBranchSlots,
+        extraBranchSlotsEndsAt: existing.extraBranchSlotsEndsAt,
+        gracePeriodDays: platformConfig.gracePeriodDays,
+        now,
+      }).activeExtraBranchSlots > 0;
+    const hasActiveExtraBranches =
+      computeActiveAddonSlots({
+        effectivePlanCode: nextPlanCode,
+        extraUserSlots: 0,
+        extraUserSlotsEndsAt: null,
+        extraBranchSlots: nextExtraBranchSlots,
+        extraBranchSlotsEndsAt: nextExtraBranchSlotsEndsAt,
+        gracePeriodDays: platformConfig.gracePeriodDays,
+        now,
+      }).activeExtraBranchSlots > 0;
+
     const wasMultiBranch =
       existing.planCode !== 'FREE' &&
       (isUnlimitedQuota(existing.plan.maxStores) ||
         existing.plan.maxStores > 1 ||
-        existing.extraBranchSlots > 0);
+        hadActiveExtraBranches);
     const targetIsMultiBranch = Boolean(
       targetPlanInfo &&
         (isUnlimitedQuota(targetPlanInfo.maxStores) ||
           targetPlanInfo.maxStores > 1 ||
-          nextExtraBranchSlots > 0)
+          hasActiveExtraBranches)
     );
 
     if (
@@ -1038,6 +1061,11 @@ export async function updateAdminStore(
       targetPlanInfo &&
       targetIsMultiBranch
     ) {
+      const siblingPeriodEnd = capBranchInheritedPeriodEnd({
+        planPeriodEnd: nextPeriodEnd,
+        planMaxStores: targetPlanInfo.maxStores,
+        extraBranchSlotsEndsAt: nextExtraBranchSlotsEndsAt,
+      });
       await syncMultiBranchSiblingStores(tx, {
         sourceStoreId: existing.id,
         targetPlanCode: nextPlanCode,
@@ -1045,9 +1073,9 @@ export async function updateAdminStore(
         targetPlanSortOrder: targetPlanInfo.sortOrder,
         nextStatus,
         periodStart: nextPeriodStart,
-        periodEnd: nextPeriodEnd,
+        periodEnd: siblingPeriodEnd,
         trialEndsAt: nextTrialEndsAt,
-        hasActiveExtraBranches: nextExtraBranchSlots > 0,
+        hasActiveExtraBranches,
         now,
       });
     } else if (

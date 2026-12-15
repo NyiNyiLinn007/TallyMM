@@ -81,6 +81,8 @@ export function BillingClient({ initialData, canEditBilling }: BillingClientProp
             <BillingSlipFormCard
               storePlanCode={data.store.planCode}
               effectivePlanCode={data.store.effectivePlanCode}
+              subscriptionStatus={data.store.subscriptionStatus}
+              addonSlots={data.store.addonSlots}
               paidPlans={paidPlans}
               selectablePaidPlans={selectablePaidPlans}
               addonPricing={data.addonPricing}
@@ -102,8 +104,10 @@ export function BillingClient({ initialData, canEditBilling }: BillingClientProp
         <BillingHistoryTables
           requests={data.requests}
           invoices={data.invoices}
+          canCancelPending={canEditBilling}
           onPreviewImage={setPreviewImage}
           onSelectInvoice={setSelectedInvoice}
+          onCancelled={refreshBilling}
         />
       </div>
 

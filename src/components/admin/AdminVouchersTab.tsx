@@ -44,7 +44,7 @@ export function AdminVouchersTab({ plans }: AdminVouchersTabProps) {
   const [maxUses, setMaxUses] = useState(1);
   const [expiresAt, setExpiresAt] = useState('');
   const [batchLabel, setBatchLabel] = useState('');
-  const [prefix, setPrefix] = useState('SHWE');
+  const [prefix, setPrefix] = useState('TALLY');
   const [generating, setGenerating] = useState(false);
   const [recentCodes, setRecentCodes] = useState<string[]>([]);
 

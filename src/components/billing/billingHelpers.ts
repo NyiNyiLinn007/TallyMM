@@ -90,6 +90,8 @@ export function getBillingStatusBadge(status: string): string {
     case 'REJECTED':
     case 'SUSPENDED':
       return 'badge-danger';
+    case 'CANCELLED':
+      return 'badge-neutral';
     default:
       return 'badge-neutral';
   }
@@ -163,8 +165,14 @@ export function getSlipSubmitErrorMessage(
   }
   if (code === 'ADDON_REQUIRES_PAID_PLAN') {
     return t(
-      'Extra products, staff users, and branches require an active Paid Plan (PRO). Please upgrade to PRO first.',
-      'ကုန်ပစ္စည်းအပို၊ ဝန်ထမ်းအပိုနှင့် ဆိုင်ခွဲအပို ဝယ်ယူရန် Paid Plan (PRO) အရင် အဆင့်မြှင့်ရန် လိုအပ်ပါသည်။'
+      'Standalone add-ons require an active Paid Plan (not Free or Trial). Use "Plan Upgrade / Renew" to activate PRO together with add-ons — remaining trial days stack automatically.',
+      'Add-On သီးသန့်ဝယ်ယူရန် ငွေပေးချေထားသော Paid Plan (PRO) ဖြစ်ရန် လိုအပ်ပါသည် (Free / Trial မရပါ)။ "Plan အဆင့်မြှင့် / သက်တမ်းတိုး" တွင် PRO နှင့် Add-On တွဲဝယ်နိုင်ပြီး ကျန်ရှိသော Trial ရက်များပါ ဆက်ပေါင်းပေးပါမည်။'
+    );
+  }
+  if (code === 'NO_ACTIVE_ADDONS_TO_RENEW') {
+    return t(
+      'No active add-ons found to renew. Switch to "+ Add-Ons" to add new extra slots.',
+      'သက်တမ်းတိုးရန် လက်ရှိ Add-On မရှိသေးပါ။ အသစ်ထပ်တိုးရန် "+ ထပ်တိုး" ကို ရွေးချယ်ပါ။'
     );
   }
   if (code === 'STORE_SUSPENDED') {

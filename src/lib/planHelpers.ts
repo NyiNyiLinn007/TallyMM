@@ -714,12 +714,14 @@ export function computeEffectiveStoreQuotas(params: {
   };
 }
 
+export type BillingRequestType = 'PLAN_UPGRADE' | 'ADDON' | 'ADDON_RENEW';
+
 /**
- * Authoritative deterministic billing calculator for both PLAN_UPGRADE (with optional add-ons)
- * and standalone ADDON payment requests.
+ * Authoritative deterministic billing calculator for PLAN_UPGRADE (with optional add-ons),
+ * standalone ADDON (add more slots), and standalone ADDON_RENEW (renew existing slots).
  */
 export function calculateBillingRequestAmount(params: {
-  requestType: 'PLAN_UPGRADE' | 'ADDON';
+  requestType: BillingRequestType;
   billingCycle: 'MONTHLY' | 'YEARLY';
   planMonthlyMmk: number;
   planYearlyMmk: number;
@@ -769,11 +771,15 @@ export function calculateBillingRequestAmount(params: {
 }
 
 /**
- * Computes next recurring add-on slot count and expiry date when approving a slip.
- * - STACK (standalone ADDON purchase): adds new slots to active slots and guarantees at least
- *   durationDays from now without shortening any longer existing expiry.
- * - SYNC_WITH_PLAN (PLAN_UPGRADE with bundled add-ons): keeps max(existingActive, qty) so
- *   renewing a plan + same add-on count does not accidentally double slots, aligned with periodEnd.
+ * Computes next recurring add-on slot count and expiry date using exact time-weighted
+ * slot-day conservation (totalSlotMs = existingActive * remMs + purchasedQty * addedMs).
+ *
+ * - STACK (standalone ADDON purchase): adds new slots (`existingActive + qty`) and blends
+ *   expiry proportionally (`totalSlotMs / nextSlots`), eliminating the 1-month-gets-1-year exploit.
+ * - SYNC_WITH_PLAN (PLAN_UPGRADE with bundled add-ons OR standalone ADDON_RENEW): keeps
+ *   `max(existingActive, qty)` so renewing existing slots extends their remaining time cleanly
+ *   (`existingEndsAt + durationDays`) without accidentally doubling slots or losing paid days.
+ * - Preserves indefinite admin-granted slots (`existingActive > 0 && existingEndsAt === null`).
  */
 export function computeNextAddonSlots(params: {
   existingSlots: number;
@@ -790,7 +796,6 @@ export function computeNextAddonSlots(params: {
     purchasedQty,
     durationDays,
     mode,
-    planPeriodEnd = null,
     now = new Date(),
   } = params;
 
@@ -799,32 +804,64 @@ export function computeNextAddonSlots(params: {
     return { slots: existingSlots, endsAt: existingEndsAt };
   }
 
-  const isExistingActive =
-    existingSlots > 0 && (!existingEndsAt || existingEndsAt.getTime() > now.getTime());
-  const minNewEnd = new Date(now.getTime() + durationDays * 86_400_000);
+  const safeExisting = Math.max(0, Math.floor(existingSlots));
+  const isExistingIndefinite = safeExisting > 0 && existingEndsAt === null;
+  const remMs =
+    safeExisting > 0 && existingEndsAt
+      ? Math.max(0, existingEndsAt.getTime() - now.getTime())
+      : 0;
+  const existingActive = isExistingIndefinite || remMs > 0 ? safeExisting : 0;
+  const addedMs = Math.max(1, Math.floor(durationDays)) * 86_400_000;
 
   if (mode === 'SYNC_WITH_PLAN') {
-    const targetEnd = planPeriodEnd && planPeriodEnd.getTime() > minNewEnd.getTime()
-      ? planPeriodEnd
-      : minNewEnd;
-    const endsAt =
-      isExistingActive && existingEndsAt && existingEndsAt.getTime() > targetEnd.getTime()
-        ? existingEndsAt
-        : targetEnd;
+    const targetSlots = existingActive > 0 ? Math.max(existingActive, qty) : qty;
+    if (isExistingIndefinite) {
+      return { slots: targetSlots, endsAt: null };
+    }
+    const totalSlotMs = existingActive * remMs + qty * addedMs;
+    const blendedMs = Math.round(totalSlotMs / targetSlots);
     return {
-      slots: isExistingActive ? Math.max(existingSlots, qty) : qty,
-      endsAt,
+      slots: targetSlots,
+      endsAt: new Date(now.getTime() + blendedMs),
     };
   }
 
-  // STACK mode (standalone ADDON purchase)
-  const nextSlots = isExistingActive ? existingSlots + qty : qty;
-  const endsAt =
-    isExistingActive && existingEndsAt && existingEndsAt.getTime() > minNewEnd.getTime()
-      ? existingEndsAt
-      : minNewEnd;
+  // STACK mode (standalone ADDON purchase — add more slots)
+  const nextSlots = existingActive + qty;
+  if (isExistingIndefinite) {
+    return { slots: nextSlots, endsAt: null };
+  }
+  const totalSlotMs = existingActive * remMs + qty * addedMs;
+  const blendedMs = Math.round(totalSlotMs / nextSlots);
 
-  return { slots: nextSlots, endsAt };
+  return {
+    slots: nextSlots,
+    endsAt: new Date(now.getTime() + blendedMs),
+  };
+}
+
+/**
+ * Caps a sibling branch's inherited periodEnd when multi-branch access comes from extraBranchSlots
+ * (plan.maxStores === 1) so a monthly branch add-on never grants a full year on a yearly PRO store.
+ */
+export function capBranchInheritedPeriodEnd(params: {
+  planPeriodEnd: Date | null;
+  planMaxStores: number;
+  extraBranchSlotsEndsAt: Date | null;
+}): Date | null {
+  const { planPeriodEnd, planMaxStores, extraBranchSlotsEndsAt } = params;
+  if (isUnlimitedQuota(planMaxStores) || planMaxStores > 1) {
+    return planPeriodEnd;
+  }
+  if (!extraBranchSlotsEndsAt) {
+    return planPeriodEnd;
+  }
+  if (!planPeriodEnd) {
+    return extraBranchSlotsEndsAt;
+  }
+  return extraBranchSlotsEndsAt.getTime() < planPeriodEnd.getTime()
+    ? extraBranchSlotsEndsAt
+    : planPeriodEnd;
 }
 
 /**

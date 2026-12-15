@@ -146,9 +146,11 @@ export function SubscriptionInvoiceModal({
               <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
                 <td style={{ padding: '10px 0' }}>
                   <div style={{ fontWeight: 700 }}>
-                    {invoice.requestType === 'ADDON'
-                      ? `TallyMM ${t('Add-On Slots', 'ထပ်တိုး Add-On')} (${invoice.billingCycle})`
-                      : `TallyMM ${invoice.planCode} (${invoice.billingCycle})`}
+                    {invoice.requestType === 'ADDON_RENEW'
+                      ? `TallyMM ${t('Add-On Renewal', 'Add-On သက်တမ်းတိုး')} (${invoice.billingCycle})`
+                      : invoice.requestType === 'ADDON'
+                        ? `TallyMM ${t('Add-On Slots', 'ထပ်တိုး Add-On')} (${invoice.billingCycle})`
+                        : `TallyMM ${invoice.planCode} (${invoice.billingCycle})`}
                   </div>
                   {((invoice.extraProductUnits ?? 0) > 0 ||
                     (invoice.extraUserQty ?? 0) > 0 ||

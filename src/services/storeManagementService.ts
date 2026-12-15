@@ -13,6 +13,7 @@ import { pruneExpiredRateLimits } from '@/lib/rateLimit';
 import { createStoreWithOwner } from '@/lib/tenantContext';
 import type { UpdateSettingsInput } from '@/lib/validations';
 import { logAudit } from '@/services/auditService';
+import { notifyOwnerSubscriptionReminder } from '@/services/billingEmailService';
 
 export async function getUserStoresOverview(user: AuthUser, wantUsage: boolean) {
   const canViewUsage =
@@ -250,6 +251,11 @@ export async function runSubscriptionLifecycleCron(now = new Date()) {
       currentPeriodEnd: true,
       graceEndsAt: true,
       isActive: true,
+      members: {
+        where: { isOwner: true, isActive: true },
+        select: { userId: true },
+        take: 1,
+      },
     },
   });
 
@@ -258,36 +264,97 @@ export async function runSubscriptionLifecycleCron(now = new Date()) {
   let downgradedToFree = 0;
   let skippedConcurrent = 0;
   let failedStores = 0;
+  let remindersSent = 0;
+
+  const fiveDaysAgo = new Date(now.getTime() - 5 * 86_400_000);
+  const recentReminderLogs = await prisma.auditLog.findMany({
+    where: {
+      action: 'SUBSCRIPTION_EXPIRY_REMINDER_SENT',
+      createdAt: { gte: fiveDaysAgo },
+    },
+    select: { storeId: true },
+  });
+  const recentlyRemindedStoreIds = new Set(recentReminderLogs.map((l) => l.storeId));
 
   for (const store of candidateStores) {
     try {
       const transition = evaluateLifecycleTransition(store, platform.gracePeriodDays, now);
-      if (!transition.changed) continue;
+      if (transition.changed) {
+        const updated = await prisma.store.updateMany({
+          where: {
+            id: store.id,
+            planCode: store.planCode,
+            subscriptionStatus: store.subscriptionStatus,
+            trialEndsAt: store.trialEndsAt,
+            currentPeriodEnd: store.currentPeriodEnd,
+            graceEndsAt: store.graceEndsAt,
+          },
+          data: {
+            planCode: transition.nextPlanCode,
+            subscriptionStatus: transition.nextStatus,
+            graceEndsAt: transition.nextGraceEndsAt,
+          },
+        });
 
-      const updated = await prisma.store.updateMany({
-        where: {
-          id: store.id,
-          planCode: store.planCode,
-          subscriptionStatus: store.subscriptionStatus,
-          trialEndsAt: store.trialEndsAt,
-          currentPeriodEnd: store.currentPeriodEnd,
-          graceEndsAt: store.graceEndsAt,
-        },
-        data: {
-          planCode: transition.nextPlanCode,
-          subscriptionStatus: transition.nextStatus,
-          graceEndsAt: transition.nextGraceEndsAt,
-        },
-      });
+        if (updated.count === 0) {
+          skippedConcurrent += 1;
+          continue;
+        }
 
-      if (updated.count === 0) {
-        skippedConcurrent += 1;
+        if (transition.reason === 'TRIAL_EXPIRED') trialsExpired += 1;
+        else if (transition.reason === 'ENTERED_GRACE') {
+          enteredGrace += 1;
+          if (transition.nextGraceEndsAt) {
+            const sent = await notifyOwnerSubscriptionReminder({
+              storeId: store.id,
+              storeName: store.name,
+              planCode: store.planCode,
+              kind: 'ENTERED_GRACE',
+              deadlineDate: transition.nextGraceEndsAt,
+            });
+            if (sent) remindersSent += 1;
+          }
+        } else if (transition.reason === 'GRACE_EXPIRED') downgradedToFree += 1;
         continue;
       }
 
-      if (transition.reason === 'TRIAL_EXPIRED') trialsExpired += 1;
-      else if (transition.reason === 'ENTERED_GRACE') enteredGrace += 1;
-      else if (transition.reason === 'GRACE_EXPIRED') downgradedToFree += 1;
+      // Send 3-day advance expiry reminder (once per 5 days via AuditLog deduplication)
+      const deadline =
+        store.subscriptionStatus === 'TRIALING' ? store.trialEndsAt : store.currentPeriodEnd;
+      if (
+        deadline &&
+        (store.subscriptionStatus === 'ACTIVE' || store.subscriptionStatus === 'TRIALING') &&
+        !recentlyRemindedStoreIds.has(store.id)
+      ) {
+        const remainingMs = deadline.getTime() - now.getTime();
+        if (remainingMs > 0 && remainingMs <= 3.5 * 86_400_000) {
+          const daysLeft = Math.max(1, Math.ceil(remainingMs / 86_400_000));
+          const sent = await notifyOwnerSubscriptionReminder({
+            storeId: store.id,
+            storeName: store.name,
+            planCode: store.planCode,
+            kind: 'EXPIRING_SOON',
+            deadlineDate: deadline,
+            daysLeft,
+          });
+          if (sent) {
+            remindersSent += 1;
+            recentlyRemindedStoreIds.add(store.id);
+            const ownerUserId = store.members[0]?.userId;
+            if (ownerUserId) {
+              await logAudit({
+                storeId: store.id,
+                userId: ownerUserId,
+                action: 'SUBSCRIPTION_EXPIRY_REMINDER_SENT',
+                entityType: 'SUBSCRIPTION',
+                entityId: store.id,
+                summary: `Sent ${daysLeft}-day renewal reminder email for ${store.planCode} plan`,
+                metadata: { planCode: store.planCode, deadline: deadline.toISOString(), daysLeft },
+              });
+            }
+          }
+        }
+      }
     } catch (storeErr) {
       failedStores += 1;
       console.error(`[cron/subscriptions] Failed processing store ${store.id}:`, storeErr);
@@ -311,6 +378,7 @@ export async function runSubscriptionLifecycleCron(now = new Date()) {
     trialsExpired,
     enteredGrace,
     downgradedToFree,
+    remindersSent,
     skippedConcurrent,
     failedStores,
     prunedVerificationTokens: prunedTokens.count,

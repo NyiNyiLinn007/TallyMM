@@ -1,9 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { useToast } from '@/contexts/ToastContext';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils';
-import { Printer, ZoomIn } from '@/components/ui/Icons';
+import { Printer, X, ZoomIn } from '@/components/ui/Icons';
 import type { SubscriptionInvoiceItem } from '@/components/billing/SubscriptionInvoiceModal';
 import {
   getBillingStatusBadge,
@@ -13,17 +14,54 @@ import {
 interface BillingHistoryTablesProps {
   requests: BillingPaymentRequestItem[];
   invoices: SubscriptionInvoiceItem[];
+  canCancelPending?: boolean;
   onPreviewImage: (preview: { src: string; title: string }) => void;
   onSelectInvoice: (invoice: SubscriptionInvoiceItem) => void;
+  onCancelled?: () => Promise<void>;
 }
 
 export function BillingHistoryTables({
   requests,
   invoices,
+  canCancelPending = false,
   onPreviewImage,
   onSelectInvoice,
+  onCancelled,
 }: BillingHistoryTablesProps) {
   const { t } = useI18n();
+  const { addToast } = useToast();
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  async function handleCancelRequest(req: BillingPaymentRequestItem) {
+    const ok = window.confirm(
+      t(
+        `Cancel pending payment slip (${req.transactionRef})? You can resubmit a corrected slip immediately.`,
+        `စစ်ဆေးနေဆဲ ငွေလွှဲဘောင်ချာ (${req.transactionRef}) ကို ပယ်ဖျက်မည်လား? မှားယွင်းမှုရှိပါက ချက်ချင်းပြန်တင်နိုင်ပါသည်။`
+      )
+    );
+    if (!ok) return;
+
+    setCancellingId(req.id);
+    try {
+      const res = await fetch(`/api/billing/requests/${encodeURIComponent(req.id)}`, {
+        method: 'DELETE',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        addToast(json.error || t('Failed to cancel payment request', 'ပယ်ဖျက်မရပါ'), 'error');
+        return;
+      }
+      addToast(
+        t('Pending payment slip cancelled.', 'စစ်ဆေးနေဆဲ ငွေလွှဲဘောင်ချာကို ပယ်ဖျက်ပြီးပါပြီ။'),
+        'success'
+      );
+      if (onCancelled) await onCancelled();
+    } catch {
+      addToast(t('Network error cancelling payment request', 'ကွန်ရက်ချို့ယွင်းမှု ဖြစ်ပွားပါသည်'), 'error');
+    } finally {
+      setCancellingId(null);
+    }
+  }
 
   return (
     <>
@@ -56,7 +94,11 @@ export function BillingHistoryTables({
                     </td>
                     <td>
                       <div>
-                        {r.requestType === 'ADDON' ? (
+                        {r.requestType === 'ADDON_RENEW' ? (
+                          <span className="badge badge-primary" style={{ marginRight: 6 }}>
+                            ADD-ON RENEW
+                          </span>
+                        ) : r.requestType === 'ADDON' ? (
                           <span className="badge badge-primary" style={{ marginRight: 6 }}>
                             ADD-ON
                           </span>
@@ -103,6 +145,20 @@ export function BillingHistoryTables({
                           <ZoomIn size={13} /> {t('Slip', 'ပုံ')}
                         </button>
                       )}
+                      {canCancelPending && r.status === 'PENDING' && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={cancellingId === r.id}
+                          onClick={() => void handleCancelRequest(r)}
+                          style={{ padding: '2px 6px', marginRight: 6, color: 'var(--danger)' }}
+                        >
+                          <X size={13} />{' '}
+                          {cancellingId === r.id
+                            ? t('Cancelling...', 'ပယ်ဖျက်နေသည်...')
+                            : t('Cancel', 'ပယ်ဖျက်')}
+                        </button>
+                      )}
                       {r.reviewNote && <span style={{ color: 'var(--text-muted)' }}>{r.reviewNote}</span>}
                     </td>
                   </tr>
@@ -141,7 +197,9 @@ export function BillingHistoryTables({
                     </td>
                     <td>
                       <div>
-                        {inv.requestType === 'ADDON' ? (
+                        {inv.requestType === 'ADDON_RENEW' ? (
+                          <span className="badge badge-primary">ADD-ON RENEW</span>
+                        ) : inv.requestType === 'ADDON' ? (
                           <span className="badge badge-primary">ADD-ON</span>
                         ) : (
                           <span className="badge badge-neutral">{inv.planCode}</span>

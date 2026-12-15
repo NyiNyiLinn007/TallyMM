@@ -490,8 +490,8 @@ describe('Billing, Vouchers, Subscription Cron Lifecycle & Cron Auth', () => {
   });
 
   it('generates unambiguous voucher codes, validates billing schemas & verifies cron Bearer auth', () => {
-    const code = generateVoucherCodeString('shwe', 'pro');
-    assert.match(code, /^SHWE-PRO-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    const code = generateVoucherCodeString('', 'pro');
+    assert.match(code, /^TALLY-PRO-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     assert.equal(/[01IO]/.test(code.split('-').slice(2).join('')), false);
 
     assert.equal(isValidCronBearerToken('Bearer super-secret-key', 'super-secret-key'), true);
@@ -507,6 +507,8 @@ describe('Billing, Vouchers, Subscription Cron Lifecycle & Cron Auth', () => {
         billingCycle: 'MONTHLY',
         paymentProvider: 'KBZPAY',
         transactionRef: '010099887766',
+        slipImage:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
       }).success,
       true
     );

@@ -669,9 +669,19 @@ const slipDataUrlSchema = z
     'Payment slip must be an uploaded PNG/JPEG/WebP/GIF image'
   );
 
+const requiredSlipDataUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'Please upload your payment receipt slip image')
+  .max(350_000, 'Payment slip image must not exceed 350 KB')
+  .refine(
+    (value) => SAFE_RASTER_DATA_URL_REGEX.test(value),
+    'Payment slip must be an uploaded PNG/JPEG/WebP/GIF image'
+  );
+
 export const submitSubscriptionRequestSchema = z
   .object({
-    requestType: z.enum(['PLAN_UPGRADE', 'ADDON']).default('PLAN_UPGRADE'),
+    requestType: z.enum(['PLAN_UPGRADE', 'ADDON', 'ADDON_RENEW']).default('PLAN_UPGRADE'),
     targetPlanCode: z.string().trim().min(1, 'Plan is required').max(30),
     billingCycle: z.enum(['MONTHLY', 'YEARLY']),
     extraProductQty: z.coerce.number().int().min(0).max(200).default(0),
@@ -684,12 +694,12 @@ export const submitSubscriptionRequestSchema = z
       .min(4, 'Transaction reference must be at least 4 characters')
       .max(80),
     payerPhone: z.string().trim().max(40).optional().nullable(),
-    slipImage: slipDataUrlSchema.optional().nullable(),
+    slipImage: requiredSlipDataUrlSchema,
     notes: z.string().trim().max(400).optional().nullable(),
   })
   .superRefine((data, ctx) => {
     if (
-      data.requestType === 'ADDON' &&
+      (data.requestType === 'ADDON' || data.requestType === 'ADDON_RENEW') &&
       data.extraProductQty + data.extraUserQty + data.extraBranchQty < 1
     ) {
       ctx.addIssue({

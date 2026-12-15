@@ -141,7 +141,7 @@ export function AdminSlipsTab({ onSlipReviewed }: AdminSlipsTabProps) {
           }}
         >
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {(['PENDING', 'APPROVED', 'REJECTED', 'ALL'] as const).map((st) => (
+            {(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'ALL'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
@@ -212,7 +212,9 @@ export function AdminSlipsTab({ onSlipReviewed }: AdminSlipsTabProps) {
                       </td>
                       <td>
                         <div>
-                          {s.requestType === 'ADDON' ? (
+                          {s.requestType === 'ADDON_RENEW' ? (
+                            <span className="badge badge-primary">ADD-ON RENEW</span>
+                          ) : s.requestType === 'ADDON' ? (
                             <span className="badge badge-primary">ADD-ON</span>
                           ) : (
                             <span className="badge badge-primary">{s.targetPlanCode}</span>
@@ -304,7 +306,7 @@ export function AdminSlipsTab({ onSlipReviewed }: AdminSlipsTabProps) {
                         ) : (
                           <div style={{ fontSize: 'var(--text-xs)' }}>
                             <span
-                              className={`badge ${s.status === 'APPROVED' ? 'badge-success' : 'badge-danger'}`}
+                              className={`badge ${s.status === 'APPROVED' ? 'badge-success' : s.status === 'CANCELLED' ? 'badge-neutral' : 'badge-danger'}`}
                             >
                               {s.status}
                             </span>

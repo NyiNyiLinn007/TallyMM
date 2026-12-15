@@ -9,7 +9,9 @@ import {
   calculateBillingRequestAmount,
   computeYearlySavedMonths,
   type AddonPricingDTO,
+  type BillingRequestType,
   type PlanConfigDTO,
+  type StoreAddonSlots,
 } from '@/lib/planHelpers';
 import { CheckCircle2, Package, Sparkles, Store, Upload, Users, X, ZoomIn } from '@/components/ui/Icons';
 import { NumericInput } from '@/components/ui/NumericInput';
@@ -22,6 +24,8 @@ import { BillingPaymentAccountBox } from '@/components/billing/BillingPaymentAcc
 interface BillingSlipFormCardProps {
   storePlanCode: string;
   effectivePlanCode: string;
+  subscriptionStatus: string;
+  addonSlots: StoreAddonSlots;
   paidPlans: PlanConfigDTO[];
   selectablePaidPlans: PlanConfigDTO[];
   addonPricing: AddonPricingDTO;
@@ -35,6 +39,8 @@ interface BillingSlipFormCardProps {
 export function BillingSlipFormCard({
   storePlanCode,
   effectivePlanCode,
+  subscriptionStatus,
+  addonSlots,
   paidPlans,
   selectablePaidPlans,
   addonPricing,
@@ -47,8 +53,14 @@ export function BillingSlipFormCard({
   const { language, t } = useI18n();
   const { addToast } = useToast();
 
-  const isPaidActive = effectivePlanCode !== 'FREE';
-  const [requestType, setRequestType] = useState<'PLAN_UPGRADE' | 'ADDON'>(
+  const isPaidNonTrial = effectivePlanCode !== 'FREE' && subscriptionStatus !== 'TRIALING';
+  const packSize = Math.max(1, addonPricing.extraProductPackSize || 50);
+  const activeProductPacks = Math.ceil((addonSlots?.activeExtraProductSlots ?? 0) / packSize);
+  const activeUsers = addonSlots?.activeExtraUserSlots ?? 0;
+  const activeBranches = addonSlots?.activeExtraBranchSlots ?? 0;
+  const hasActiveAddons = activeProductPacks > 0 || activeUsers > 0 || activeBranches > 0;
+
+  const [requestType, setRequestType] = useState<BillingRequestType>(
     isIndefiniteActivePaid && selectablePaidPlans.length === 0 ? 'ADDON' : 'PLAN_UPGRADE'
   );
   const [targetPlanCode, setTargetPlanCode] = useState(
@@ -82,7 +94,6 @@ export function BillingSlipFormCard({
     extraBranchQty,
   });
   const payableMmk = breakdown.totalMmk;
-  const packSize = Math.max(1, addonPricing.extraProductPackSize || 50);
   const productPackPrice =
     billingCycle === 'YEARLY'
       ? addonPricing.extraProductYearlyMmk
@@ -115,12 +126,25 @@ export function BillingSlipFormCard({
       addToast(t('Please enter the transaction reference number', 'ငွေလွှဲနံပါတ် ထည့်သွင်းပါ'), 'error');
       return;
     }
+    if (!slipImage.trim()) {
+      addToast(
+        t(
+          'Please upload your payment receipt slip screenshot before submitting',
+          'တင်သွင်းခြင်းမပြုမီ ငွေလွှဲဘောင်ချာ Slip ပုံကို တင်ပေးပါ'
+        ),
+        'error'
+      );
+      return;
+    }
 
     if (requestType === 'PLAN_UPGRADE' && !selectedPlanObj) {
       addToast(t('No paid plan is currently available', 'ရွေးချယ်နိုင်သော Paid Plan မရှိသေးပါ'), 'error');
       return;
     }
-    if (requestType === 'ADDON' && extraProductQty + extraUserQty + extraBranchQty < 1) {
+    if (
+      (requestType === 'ADDON' || requestType === 'ADDON_RENEW') &&
+      extraProductQty + extraUserQty + extraBranchQty < 1
+    ) {
       addToast(
         t(
           'Select at least 1 extra product pack, extra staff user, or extra branch',
@@ -139,7 +163,7 @@ export function BillingSlipFormCard({
         body: JSON.stringify({
           requestType,
           targetPlanCode:
-            requestType === 'ADDON'
+            requestType === 'ADDON' || requestType === 'ADDON_RENEW'
               ? effectivePlanCode
               : (selectedPlanObj?.code ?? 'PRO'),
           billingCycle,
@@ -149,7 +173,7 @@ export function BillingSlipFormCard({
           paymentProvider,
           transactionRef: transactionRef.trim(),
           payerPhone: payerPhone.trim() || null,
-          slipImage: slipImage || null,
+          slipImage: slipImage.trim(),
           notes: notes.trim() || null,
         }),
       });
@@ -207,7 +231,7 @@ export function BillingSlipFormCard({
         </p>
       </div>
 
-      {/* Mode Toggle: Plan Upgrade/Renew vs Standalone Extra Users/Branches Add-On */}
+      {/* Mode Toggle: Plan Upgrade/Renew vs Add More Add-Ons vs Renew Existing Add-Ons */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <button
           type="button"
@@ -226,11 +250,25 @@ export function BillingSlipFormCard({
             }
           }}
         >
-          {t('+ Add-Ons (Products / Users / Branches)', '+ ထပ်တိုး (ကုန်ပစ္စည်း / ဝန်ထမ်း / ဆိုင်ခွဲ)')}
+          {t('+ Add More Add-Ons', '+ ထပ်တိုး (ကုန်ပစ္စည်း / ဝန်ထမ်း / ဆိုင်ခွဲ)')}
         </button>
+        {isPaidNonTrial && hasActiveAddons && (
+          <button
+            type="button"
+            className={`btn btn-sm ${requestType === 'ADDON_RENEW' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => {
+              setRequestType('ADDON_RENEW');
+              setExtraProductQty(activeProductPacks);
+              setExtraUserQty(activeUsers);
+              setExtraBranchQty(activeBranches);
+            }}
+          >
+            {t('Renew Current Add-Ons', 'လက်ရှိ Add-On သက်တမ်းတိုး')}
+          </button>
+        )}
       </div>
 
-      {requestType === 'ADDON' && !isPaidActive ? (
+      {(requestType === 'ADDON' || requestType === 'ADDON_RENEW') && !isPaidNonTrial ? (
         <div
           style={{
             padding: 'var(--space-md)',
@@ -239,12 +277,31 @@ export function BillingSlipFormCard({
             border: '1px solid color-mix(in srgb, var(--warning) 40%, var(--border-default))',
             color: 'var(--warning)',
             fontSize: 'var(--text-sm)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
           }}
         >
-          {t(
-            'Extra staff users and extra store branches require an active Paid Plan (PRO). Switch to "Plan Upgrade / Renew" to upgrade to PRO and include add-ons together.',
-            'ဝန်ထမ်းအပိုနှင့် ဆိုင်ခွဲအပို ဝယ်ယူရန် Paid Plan (PRO) အရင် လိုအပ်ပါသည်။ "Plan အဆင့်မြှင့် / သက်တမ်းတိုး" တွင် PRO နှင့်အတူ တစ်ခါတည်း ထပ်တိုးဝယ်ယူနိုင်ပါသည်။'
-          )}
+          <span>
+            {subscriptionStatus === 'TRIALING'
+              ? t(
+                  'Your store is currently on a Free Trial. Standalone add-ons require an active Paid Plan (PRO) so your add-ons do not pause when the trial ends. Use "Plan Upgrade / Renew" to activate PRO + add-ons together — all remaining trial days stack automatically!',
+                  'သင့်ဆိုင်သည် အခမဲ့ Trial ကာလထဲတွင် ရှိနေပါသည်။ Trial ကုန်ချိန်တွင် Add-On များ ပိတ်မသွားစေရန် "Plan အဆင့်မြှင့် / သက်တမ်းတိုး" မှတစ်ဆင့် PRO နှင့် Add-On များကို တစ်ခါတည်း တွဲဝယ်ပေးပါ (ကျန်ရှိသော Trial ရက်များပါ ဆက်ပေါင်းပေးပါမည်)။'
+                )
+              : t(
+                  'Extra products, staff users, and store branches require an active Paid Plan (PRO). Switch to "Plan Upgrade / Renew" to upgrade to PRO and include add-ons together.',
+                  'ကုန်ပစ္စည်းအပို၊ ဝန်ထမ်းအပိုနှင့် ဆိုင်ခွဲအပို ဝယ်ယူရန် Paid Plan (PRO) အရင် လိုအပ်ပါသည်။ "Plan အဆင့်မြှင့် / သက်တမ်းတိုး" တွင် PRO နှင့်အတူ တစ်ခါတည်း ထပ်တိုးဝယ်ယူနိုင်ပါသည်။'
+                )}
+          </span>
+          <div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setRequestType('PLAN_UPGRADE')}
+            >
+              {t('Switch to Plan Upgrade / Renew', 'Plan အဆင့်မြှင့် / သက်တမ်းတိုး သို့ ပြောင်းမည်')}
+            </button>
+          </div>
         </div>
       ) : requestType === 'PLAN_UPGRADE' && selectablePaidPlans.length === 0 ? (
         <div
@@ -313,6 +370,60 @@ export function BillingSlipFormCard({
             </div>
           </div>
 
+          {/* Active Add-On Renewal Helper */}
+          {requestType === 'PLAN_UPGRADE' && hasActiveAddons && (
+            <div
+              style={{
+                padding: '8px 12px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-subtle)',
+                fontSize: 'var(--text-xs)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              <span style={{ color: 'var(--text-secondary)' }}>
+                {t(
+                  'Enter the total add-ons to renew with your plan (remaining add-on days are preserved).',
+                  'Plan နှင့်အတူ ဆက်လက်သက်တမ်းတိုးလိုသော Add-On အရေအတွက်ကို ထည့်ပါ (လက်ကျန်ရက်များ ဆက်ပေါင်းပေးပါမည်)။'
+                )}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setExtraProductQty(activeProductPacks);
+                  setExtraUserQty(activeUsers);
+                  setExtraBranchQty(activeBranches);
+                }}
+              >
+                {t('Match Current Add-Ons', 'လက်ရှိ Add-On အတိုင်းဖြည့်မည်')}
+              </button>
+            </div>
+          )}
+
+          {requestType === 'ADDON_RENEW' && (
+            <div
+              style={{
+                padding: '8px 12px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--primary-light)',
+                border: '1px solid color-mix(in srgb, var(--primary) 30%, var(--border-default))',
+                fontSize: 'var(--text-xs)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {t(
+                'Extends your existing active add-on slots without doubling them. Remaining add-on days carry over.',
+                'လက်ရှိ Add-On အရေအတွက်ကို နှစ်ဆမဖြစ်စေဘဲ သက်တမ်းသာ ဆက်တိုးပေးပါမည် (လက်ကျန်ရက်များ ဆက်ပေါင်းပေးမည်)။'
+              )}
+            </div>
+          )}
+
           {/* Extra Product, User & Branch Add-On Selectors */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 'var(--space-sm)', alignItems: 'end' }}>
             <div className="input-group">
@@ -368,6 +479,13 @@ export function BillingSlipFormCard({
               />
             </div>
           </div>
+
+          <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: -4 }}>
+            {t(
+              'Extra Products & Staff apply to this active store. Extra Branches unlock additional branches for your owner account during the active branch add-on period.',
+              'ကုန်ပစ္စည်းအပိုနှင့် ဝန်ထမ်းအပိုသည် လက်ရှိဆိုင်အတွက်ဖြစ်ပြီး၊ ဆိုင်ခွဲအပိုသည် ပိုင်ရှင်အကောင့်အတွက် ဆိုင်ခွဲသစ်ဖွင့်ခွင့် ပေးပါသည်။'
+            )}
+          </p>
 
           <div
             style={{
@@ -472,7 +590,7 @@ export function BillingSlipFormCard({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Upload size={14} />
-              {slipImage ? t('Change Slip Image', 'Slip ပုံပြောင်းမည်') : t('Upload Payment Slip', 'ငွေလွှဲ Slip ပုံတင်မည်')}
+              {slipImage ? t('Change Slip Image', 'Slip ပုံပြောင်းမည်') : t('Upload Payment Slip *', 'ငွေလွှဲ Slip ပုံတင်မည် *')}
               <input
                 type="file"
                 accept="image/*"
@@ -480,6 +598,11 @@ export function BillingSlipFormCard({
                 onChange={(e) => void handleSlipFile(e.target.files?.[0])}
               />
             </label>
+            {!slipImage && (
+              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
+                {t('Required for verification', 'စစ်ဆေးအတည်ပြုရန် ပုံတင်ရန်လိုအပ်သည်')}
+              </span>
+            )}
             {slipImage && (
               <>
                 <button

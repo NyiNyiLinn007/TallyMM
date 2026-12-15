@@ -5,6 +5,8 @@ import { ApiError, type AuthUser } from '@/lib/apiAuth';
 import { toNumber } from '@/lib/number';
 import {
   calculateBillingRequestAmount,
+  capBranchInheritedPeriodEnd,
+  computeActiveAddonSlots,
   computeNextAddonSlots,
   computeNextSubscriptionPeriod,
   getAllPlanConfigs,
@@ -15,6 +17,10 @@ import {
 import { computeEffectivePlanCode } from '@/lib/permissions';
 import { getMyanmarDateCompact, parseMyanmarDateBoundary } from '@/lib/utils';
 import { logAudit } from '@/services/auditService';
+import {
+  notifyAdminNewPaymentSlip,
+  notifyOwnerSlipReviewed,
+} from '@/services/billingEmailService';
 import { logPlatformAudit } from '@/services/platformAdminService';
 import type {
   GenerateVouchersInput,
@@ -29,7 +35,7 @@ export function generateVoucherCodeString(prefix: string, planCode: string): str
     prefix
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 6) || 'SHWE';
+      .slice(0, 6) || 'TALLY';
   const planTag = planCode
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
@@ -301,6 +307,8 @@ export async function submitSubscriptionPaymentRequest(
   }
 
   const normalizedRef = input.transactionRef.trim().toUpperCase();
+  const isStandaloneAddon = requestType === 'ADDON' || requestType === 'ADDON_RENEW';
+  let auditItemLabel = resolvedTargetPlanCode;
 
   let created;
   try {
@@ -315,6 +323,12 @@ export async function submitSubscriptionPaymentRequest(
           trialEndsAt: true,
           currentPeriodEnd: true,
           graceEndsAt: true,
+          extraProductSlots: true,
+          extraProductSlotsEndsAt: true,
+          extraUserSlots: true,
+          extraUserSlotsEndsAt: true,
+          extraBranchSlots: true,
+          extraBranchSlotsEndsAt: true,
           plan: { select: { sortOrder: true } },
         },
       });
@@ -328,18 +342,43 @@ export async function submitSubscriptionPaymentRequest(
       }
 
       const now = new Date();
-      if (requestType === 'ADDON') {
-        const { effectivePlanCode } = computeEffectivePlanCode(
+      if (isStandaloneAddon) {
+        const { effectivePlanCode, effectiveStatus } = computeEffectivePlanCode(
           currentStore,
           now,
           platform.gracePeriodDays
         );
-        if (effectivePlanCode === 'FREE') {
+        if (effectivePlanCode === 'FREE' || effectiveStatus === 'TRIALING') {
           throw new ApiError(
-            'Extra staff users and extra branches are available for active Paid Plan (PRO) stores. Please upgrade to PRO first.',
+            'Standalone add-ons require an active paid plan (not Free or Trial). Use "Plan Upgrade / Renew" to activate PRO together with add-ons — any remaining trial days stack automatically.',
             403,
             'ADDON_REQUIRES_PAID_PLAN'
           );
+        }
+        if (requestType === 'ADDON_RENEW') {
+          const activeSlots = computeActiveAddonSlots({
+            effectivePlanCode,
+            extraProductSlots: currentStore.extraProductSlots,
+            extraProductSlotsEndsAt: currentStore.extraProductSlotsEndsAt,
+            extraUserSlots: currentStore.extraUserSlots,
+            extraUserSlotsEndsAt: currentStore.extraUserSlotsEndsAt,
+            extraBranchSlots: currentStore.extraBranchSlots,
+            extraBranchSlotsEndsAt: currentStore.extraBranchSlotsEndsAt,
+            gracePeriodDays: platform.gracePeriodDays,
+            now,
+          });
+          if (
+            activeSlots.activeExtraProductSlots +
+              activeSlots.activeExtraUserSlots +
+              activeSlots.activeExtraBranchSlots <
+            1
+          ) {
+            throw new ApiError(
+              'You have no active add-on slots to renew. Use "+ Add-Ons" to add new extra slots instead.',
+              400,
+              'NO_ACTIVE_ADDONS_TO_RENEW'
+            );
+          }
         }
         resolvedTargetPlanCode = effectivePlanCode;
       } else if (targetPlan) {
@@ -396,7 +435,7 @@ export async function submitSubscriptionPaymentRequest(
           paymentProvider: input.paymentProvider,
           transactionRef: normalizedRef,
           payerPhone: input.payerPhone?.trim() || null,
-          slipImage: input.slipImage?.trim() || null,
+          slipImage: input.slipImage.trim(),
           notes: input.notes?.trim() || null,
           status: 'PENDING',
         },
@@ -407,11 +446,14 @@ export async function submitSubscriptionPaymentRequest(
       if (extraUserQty > 0) addonSummaryParts.push(`+${extraUserQty} users`);
       if (extraBranchQty > 0) addonSummaryParts.push(`+${extraBranchQty} branches`);
       const itemLabel =
-        requestType === 'ADDON'
-          ? `Add-On (${addonSummaryParts.join(', ')})`
-          : addonSummaryParts.length > 0
-            ? `${resolvedTargetPlanCode} (${addonSummaryParts.join(', ')})`
-            : resolvedTargetPlanCode;
+        requestType === 'ADDON_RENEW'
+          ? `Add-On Renewal (${addonSummaryParts.join(', ')})`
+          : requestType === 'ADDON'
+            ? `Add-On (${addonSummaryParts.join(', ')})`
+            : addonSummaryParts.length > 0
+              ? `${resolvedTargetPlanCode} (${addonSummaryParts.join(', ')})`
+              : resolvedTargetPlanCode;
+      auditItemLabel = itemLabel;
 
       await logAudit(
         {
@@ -450,6 +492,18 @@ export async function submitSubscriptionPaymentRequest(
     throw err;
   }
 
+  await notifyAdminNewPaymentSlip({
+    storeName: user.store.name,
+    ownerName: user.name,
+    ownerEmail: user.email,
+    itemLabel: auditItemLabel,
+    billingCycle: created.billingCycle,
+    amountMmk: toNumber(created.amountMmk),
+    paymentProvider: created.paymentProvider,
+    transactionRef: created.transactionRef,
+    submittedAt: created.createdAt,
+  });
+
   return {
     id: created.id,
     requestType: created.requestType,
@@ -465,6 +519,61 @@ export async function submitSubscriptionPaymentRequest(
     status: created.status,
     createdAt: created.createdAt.toISOString(),
   };
+}
+
+export async function cancelSubscriptionPaymentRequest(requestId: string, user: AuthUser) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "SubscriptionRequest" WHERE "id" = ${requestId} FOR UPDATE`;
+    const req = await tx.subscriptionRequest.findUnique({
+      where: { id: requestId },
+      select: {
+        id: true,
+        storeId: true,
+        status: true,
+        paymentProvider: true,
+        transactionRef: true,
+        amountMmk: true,
+      },
+    });
+    if (!req || req.storeId !== user.storeId) {
+      throw new ApiError('Payment request not found', 404);
+    }
+    if (req.status !== 'PENDING') {
+      throw new ApiError(
+        `Only pending payment requests can be cancelled (current status: ${req.status})`,
+        409
+      );
+    }
+
+    await tx.subscriptionRequest.update({
+      where: { id: req.id },
+      data: {
+        status: 'CANCELLED',
+        reviewNote: 'Cancelled by store owner',
+        reviewedAt: new Date(),
+      },
+    });
+
+    await logAudit(
+      {
+        storeId: user.storeId,
+        userId: user.id,
+        action: 'SUBSCRIPTION_SLIP_CANCELLED',
+        entityType: 'SUBSCRIPTION',
+        entityId: req.id,
+        summary: `Cancelled pending ${req.paymentProvider} slip (${req.transactionRef}) — ${toNumber(req.amountMmk)} MMK`,
+        metadata: {
+          requestId: req.id,
+          paymentProvider: req.paymentProvider,
+          transactionRef: req.transactionRef,
+          amountMmk: toNumber(req.amountMmk),
+        },
+      },
+      tx
+    );
+
+    return { id: req.id, status: 'CANCELLED' };
+  });
 }
 
 export async function redeemVoucherForStore(codeInput: string, user: AuthUser) {
@@ -513,6 +622,7 @@ export async function redeemVoucherForStore(codeInput: string, user: AuthUser) {
       throw new ApiError('The plan linked to this voucher is no longer active.', 400);
     }
 
+    const platform = await getPlatformConfig({ bypassCache: true });
     await tx.$executeRaw`SELECT 1 FROM "Store" WHERE "id" = ${user.storeId} FOR UPDATE`;
     const store = await tx.store.findUniqueOrThrow({
       where: { id: user.storeId },
@@ -524,6 +634,8 @@ export async function redeemVoucherForStore(codeInput: string, user: AuthUser) {
         subscriptionStatus: true,
         trialEndsAt: true,
         currentPeriodEnd: true,
+        extraBranchSlots: true,
+        extraBranchSlotsEndsAt: true,
         plan: { select: { sortOrder: true } },
       },
     });
@@ -577,6 +689,22 @@ export async function redeemVoucherForStore(codeInput: string, user: AuthUser) {
       },
     });
 
+    const hasActiveExtraBranches =
+      computeActiveAddonSlots({
+        effectivePlanCode: voucher.planCode,
+        extraUserSlots: 0,
+        extraUserSlotsEndsAt: null,
+        extraBranchSlots: store.extraBranchSlots,
+        extraBranchSlotsEndsAt: store.extraBranchSlotsEndsAt,
+        gracePeriodDays: platform.gracePeriodDays,
+        now,
+      }).activeExtraBranchSlots > 0;
+    const siblingPeriodEnd = capBranchInheritedPeriodEnd({
+      planPeriodEnd: periodEnd,
+      planMaxStores: targetPlan.maxStores,
+      extraBranchSlotsEndsAt: store.extraBranchSlotsEndsAt,
+    });
+
     await syncMultiBranchSiblingStores(tx, {
       sourceStoreId: store.id,
       targetPlanCode: voucher.planCode,
@@ -584,8 +712,9 @@ export async function redeemVoucherForStore(codeInput: string, user: AuthUser) {
       targetPlanSortOrder: targetPlan.sortOrder,
       nextStatus: 'ACTIVE',
       periodStart,
-      periodEnd,
+      periodEnd: siblingPeriodEnd,
       trialEndsAt: null,
+      hasActiveExtraBranches,
       now,
     });
 
@@ -730,7 +859,7 @@ export async function reviewSubscriptionRequestAsAdmin(
     throw new ApiError('Please provide a reason when rejecting a payment slip', 400);
   }
 
-  return prisma.$transaction(async (tx) => {
+  const txResult = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "SubscriptionRequest" WHERE "id" = ${requestId} FOR UPDATE`;
 
     const req = await tx.subscriptionRequest.findUnique({
@@ -745,6 +874,9 @@ export async function reviewSubscriptionRequestAsAdmin(
             currentPeriodEnd: true,
           },
         },
+        submittedBy: {
+          select: { email: true },
+        },
       },
     });
     if (!req) {
@@ -753,6 +885,17 @@ export async function reviewSubscriptionRequestAsAdmin(
     if (req.status !== 'PENDING') {
       throw new ApiError(`This request has already been ${req.status.toLowerCase()}`, 409);
     }
+
+    const reqAmountMmk = toNumber(req.amountMmk);
+    const buildReqLabel = (productUnits: number) => {
+      const parts: string[] = [];
+      if (productUnits > 0) parts.push(`+${productUnits} products`);
+      if (req.extraUserQty > 0) parts.push(`+${req.extraUserQty} users`);
+      if (req.extraBranchQty > 0) parts.push(`+${req.extraBranchQty} branches`);
+      if (req.requestType === 'ADDON_RENEW') return `Add-On Renewal (${parts.join(', ')})`;
+      if (req.requestType === 'ADDON') return `Add-On (${parts.join(', ')})`;
+      return parts.length > 0 ? `${req.targetPlanCode} (${parts.join(', ')})` : req.targetPlanCode;
+    };
 
     if (input.action === 'REJECT') {
       await tx.subscriptionRequest.update({
@@ -774,14 +917,26 @@ export async function reviewSubscriptionRequestAsAdmin(
           metadata: {
             requestId: req.id,
             transactionRef: req.transactionRef,
-            amountMmk: toNumber(req.amountMmk),
+            amountMmk: reqAmountMmk,
             reviewNote,
           },
         },
         tx
       );
 
-      return { id: req.id, status: 'REJECTED', invoiceNumber: null };
+      return {
+        response: { id: req.id, status: 'REJECTED' as const, invoiceNumber: null },
+        emailPayload: {
+          storeId: req.storeId,
+          storeName: req.store.name,
+          submittedByEmail: req.submittedBy.email,
+          action: 'REJECT' as const,
+          itemLabel: buildReqLabel(req.extraProductUnits),
+          amountMmk: reqAmountMmk,
+          transactionRef: req.transactionRef,
+          reviewNote,
+        },
+      };
     }
 
     // APPROVE — lock Store row first, then re-read authoritative Store & Plan state inside the lock (H-12)
@@ -798,6 +953,7 @@ export async function reviewSubscriptionRequestAsAdmin(
           planCode: true,
           subscriptionStatus: true,
           trialEndsAt: true,
+          currentPeriodStart: true,
           currentPeriodEnd: true,
           graceEndsAt: true,
           extraProductSlots: true,
@@ -829,26 +985,27 @@ export async function reviewSubscriptionRequestAsAdmin(
         ? req.extraProductUnits
         : req.extraProductQty * Math.max(1, platform.extraProductPackSize);
 
-    if (req.requestType === 'ADDON') {
-      const { effectivePlanCode } = computeEffectivePlanCode(
+    if (req.requestType === 'ADDON' || req.requestType === 'ADDON_RENEW') {
+      const { effectivePlanCode, effectiveStatus } = computeEffectivePlanCode(
         lockedStore,
         now,
         platform.gracePeriodDays
       );
-      if (effectivePlanCode === 'FREE') {
+      if (effectivePlanCode === 'FREE' || effectiveStatus === 'TRIALING') {
         throw new ApiError(
-          `Store "${lockedStore.name}" no longer has an active paid plan for add-ons. Upgrade the store plan first or reject this slip.`,
+          `Store "${lockedStore.name}" does not have an active paid plan for standalone add-ons. Upgrade the store plan first or reject this slip.`,
           409,
           'ADDON_REQUIRES_PAID_PLAN'
         );
       }
 
+      const addonMode = req.requestType === 'ADDON_RENEW' ? 'SYNC_WITH_PLAN' : 'STACK';
       const nextProducts = computeNextAddonSlots({
         existingSlots: lockedStore.extraProductSlots,
         existingEndsAt: lockedStore.extraProductSlotsEndsAt,
         purchasedQty: purchasedProductUnits,
         durationDays,
-        mode: 'STACK',
+        mode: addonMode,
         now,
       });
       const nextUsers = computeNextAddonSlots({
@@ -856,7 +1013,7 @@ export async function reviewSubscriptionRequestAsAdmin(
         existingEndsAt: lockedStore.extraUserSlotsEndsAt,
         purchasedQty: req.extraUserQty,
         durationDays,
-        mode: 'STACK',
+        mode: addonMode,
         now,
       });
       const nextBranches = computeNextAddonSlots({
@@ -864,7 +1021,7 @@ export async function reviewSubscriptionRequestAsAdmin(
         existingEndsAt: lockedStore.extraBranchSlotsEndsAt,
         purchasedQty: req.extraBranchQty,
         durationDays,
-        mode: 'STACK',
+        mode: addonMode,
         now,
       });
 
@@ -897,11 +1054,42 @@ export async function reviewSubscriptionRequestAsAdmin(
         },
       });
 
+      const hasActiveExtraBranches =
+        computeActiveAddonSlots({
+          effectivePlanCode,
+          extraUserSlots: 0,
+          extraUserSlotsEndsAt: null,
+          extraBranchSlots: nextBranches.slots,
+          extraBranchSlotsEndsAt: nextBranches.endsAt,
+          gracePeriodDays: platform.gracePeriodDays,
+          now,
+        }).activeExtraBranchSlots > 0;
+
+      if (req.extraBranchQty > 0 && hasActiveExtraBranches) {
+        const siblingPeriodEnd = capBranchInheritedPeriodEnd({
+          planPeriodEnd: lockedStore.currentPeriodEnd,
+          planMaxStores: lockedStore.plan.maxStores,
+          extraBranchSlotsEndsAt: nextBranches.endsAt,
+        });
+        await syncMultiBranchSiblingStores(tx, {
+          sourceStoreId: req.storeId,
+          targetPlanCode: effectivePlanCode,
+          targetPlanMaxStores: lockedStore.plan.maxStores,
+          targetPlanSortOrder: lockedStore.plan.sortOrder,
+          nextStatus: 'ACTIVE',
+          periodStart: lockedStore.currentPeriodStart ?? now,
+          periodEnd: siblingPeriodEnd,
+          trialEndsAt: null,
+          hasActiveExtraBranches: true,
+          now,
+        });
+      }
+
       const invoice = await createSubscriptionInvoiceWithRetry(
         tx,
         {
           storeId: req.storeId,
-          requestType: 'ADDON',
+          requestType: req.requestType,
           planCode: effectivePlanCode,
           billingCycle: req.billingCycle,
           extraProductQty: req.extraProductQty,
@@ -922,10 +1110,10 @@ export async function reviewSubscriptionRequestAsAdmin(
           actorUserId,
           action: 'SLIP_APPROVED',
           targetStoreId: req.storeId,
-          summary: `Approved ${req.paymentProvider} add-on slip (${req.transactionRef}) — +${purchasedProductUnits} products, +${req.extraUserQty} users, +${req.extraBranchQty} branches (${req.billingCycle}) for "${req.store.name}"`,
+          summary: `Approved ${req.paymentProvider} ${req.requestType === 'ADDON_RENEW' ? 'add-on renewal' : 'add-on'} slip (${req.transactionRef}) — +${purchasedProductUnits} products, +${req.extraUserQty} users, +${req.extraBranchQty} branches (${req.billingCycle}) for "${req.store.name}"`,
           metadata: {
             requestId: req.id,
-            requestType: 'ADDON',
+            requestType: req.requestType,
             invoiceNumber: invoice.invoiceNumber,
             extraProductQty: req.extraProductQty,
             extraProductUnits: purchasedProductUnits,
@@ -935,7 +1123,7 @@ export async function reviewSubscriptionRequestAsAdmin(
             nextExtraUserSlots: nextUsers.slots,
             nextExtraBranchSlots: nextBranches.slots,
             billingCycle: req.billingCycle,
-            amountMmk: toNumber(req.amountMmk),
+            amountMmk: reqAmountMmk,
             periodEnd: periodEnd.toISOString(),
           },
         },
@@ -943,10 +1131,23 @@ export async function reviewSubscriptionRequestAsAdmin(
       );
 
       return {
-        id: req.id,
-        status: 'APPROVED',
-        invoiceNumber: invoice.invoiceNumber,
-        periodEnd: periodEnd.toISOString(),
+        response: {
+          id: req.id,
+          status: 'APPROVED' as const,
+          invoiceNumber: invoice.invoiceNumber,
+          periodEnd: periodEnd.toISOString(),
+        },
+        emailPayload: {
+          storeId: req.storeId,
+          storeName: req.store.name,
+          submittedByEmail: req.submittedBy.email,
+          action: 'APPROVE' as const,
+          itemLabel: buildReqLabel(purchasedProductUnits),
+          amountMmk: reqAmountMmk,
+          transactionRef: req.transactionRef,
+          invoiceNumber: invoice.invoiceNumber,
+          periodEnd,
+        },
       };
     }
 
@@ -1035,6 +1236,22 @@ export async function reviewSubscriptionRequestAsAdmin(
       },
     });
 
+    const hasActiveExtraBranches =
+      computeActiveAddonSlots({
+        effectivePlanCode: req.targetPlanCode,
+        extraUserSlots: 0,
+        extraUserSlotsEndsAt: null,
+        extraBranchSlots: nextBranches.slots,
+        extraBranchSlotsEndsAt: nextBranches.endsAt,
+        gracePeriodDays: platform.gracePeriodDays,
+        now,
+      }).activeExtraBranchSlots > 0;
+    const siblingPeriodEnd = capBranchInheritedPeriodEnd({
+      planPeriodEnd: periodEnd,
+      planMaxStores: targetPlan.maxStores,
+      extraBranchSlotsEndsAt: nextBranches.endsAt,
+    });
+
     await syncMultiBranchSiblingStores(tx, {
       sourceStoreId: req.storeId,
       targetPlanCode: req.targetPlanCode,
@@ -1042,9 +1259,9 @@ export async function reviewSubscriptionRequestAsAdmin(
       targetPlanSortOrder: targetPlan.sortOrder,
       nextStatus: 'ACTIVE',
       periodStart,
-      periodEnd,
+      periodEnd: siblingPeriodEnd,
       trialEndsAt: null,
-      hasActiveExtraBranches: nextBranches.slots > 0,
+      hasActiveExtraBranches,
       now,
     });
 
@@ -1084,7 +1301,7 @@ export async function reviewSubscriptionRequestAsAdmin(
           extraUserQty: req.extraUserQty,
           extraBranchQty: req.extraBranchQty,
           billingCycle: req.billingCycle,
-          amountMmk: toNumber(req.amountMmk),
+          amountMmk: reqAmountMmk,
           periodStart: periodStart.toISOString(),
           periodEnd: periodEnd.toISOString(),
         },
@@ -1093,12 +1310,28 @@ export async function reviewSubscriptionRequestAsAdmin(
     );
 
     return {
-      id: req.id,
-      status: 'APPROVED',
-      invoiceNumber: invoice.invoiceNumber,
-      periodEnd: periodEnd.toISOString(),
+      response: {
+        id: req.id,
+        status: 'APPROVED' as const,
+        invoiceNumber: invoice.invoiceNumber,
+        periodEnd: periodEnd.toISOString(),
+      },
+      emailPayload: {
+        storeId: req.storeId,
+        storeName: req.store.name,
+        submittedByEmail: req.submittedBy.email,
+        action: 'APPROVE' as const,
+        itemLabel: buildReqLabel(purchasedProductUnits),
+        amountMmk: reqAmountMmk,
+        transactionRef: req.transactionRef,
+        invoiceNumber: invoice.invoiceNumber,
+        periodEnd,
+      },
     };
   });
+
+  await notifyOwnerSlipReviewed(txResult.emailPayload);
+  return txResult.response;
 }
 
 export async function listAdminVouchers(params: {
@@ -1215,7 +1448,7 @@ export async function generateAdminVouchers(
     expiresAt = parsedExpiry;
   }
   const batchLabel = input.batchLabel?.trim() || null;
-  const prefix = input.prefix?.trim() || 'SHWE';
+  const prefix = input.prefix?.trim() || 'TALLY';
 
   const codes = new Set<string>();
   while (codes.size < input.quantity) {

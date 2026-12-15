@@ -85,6 +85,7 @@ import {
 } from '@/lib/validations';
 import {
   calculateBillingRequestAmount,
+  capBranchInheritedPeriodEnd,
   computeActiveAddonSlots,
   computeEffectiveStoreQuotas,
   computeNextAddonSlots,
@@ -1586,7 +1587,7 @@ describe('Audit v2 Critical & High Regressions', () => {
       }
     );
 
-    // Slot stacking vs plan-sync renewal
+    // Time-weighted slot-day conservation (STACK & SYNC_WITH_PLAN)
     const stacked = computeNextAddonSlots({
       existingSlots: 2,
       existingEndsAt: in15d,
@@ -1595,8 +1596,22 @@ describe('Audit v2 Critical & High Regressions', () => {
       mode: 'STACK',
       now,
     });
+    // 2*15d + 1*30d = 60 slot-days / 3 slots = 20d (zero free slot-day leak)
     assert.equal(stacked.slots, 3);
-    assert.equal(stacked.endsAt?.toISOString(), new Date(now.getTime() + 30 * 86_400_000).toISOString());
+    assert.equal(stacked.endsAt?.toISOString(), new Date(now.getTime() + 20 * 86_400_000).toISOString());
+
+    // Anti-exploit: buying +5 monthly users while holding 1 yearly user (360d left) must NOT grant 360d to all 6
+    const antiExploit = computeNextAddonSlots({
+      existingSlots: 1,
+      existingEndsAt: new Date(now.getTime() + 360 * 86_400_000),
+      purchasedQty: 5,
+      durationDays: 30,
+      mode: 'STACK',
+      now,
+    });
+    // (1*360d + 5*30d) / 6 = 510 / 6 = 85d
+    assert.equal(antiExploit.slots, 6);
+    assert.equal(antiExploit.endsAt?.toISOString(), new Date(now.getTime() + 85 * 86_400_000).toISOString());
 
     const synced = computeNextAddonSlots({
       existingSlots: 2,
@@ -1610,11 +1625,33 @@ describe('Audit v2 Critical & High Regressions', () => {
     assert.equal(synced.slots, 2); // Renewal does not double active slots
     assert.equal(synced.endsAt?.toISOString(), new Date(now.getTime() + 45 * 86_400_000).toISOString());
 
+    // Branch period capping: yearly PRO (maxStores=1) + monthly branch add-on (30d) caps sibling at 30d
+    const in30d = new Date(now.getTime() + 30 * 86_400_000);
+    const in365d = new Date(now.getTime() + 365 * 86_400_000);
+    assert.equal(
+      capBranchInheritedPeriodEnd({
+        planPeriodEnd: in365d,
+        planMaxStores: 1,
+        extraBranchSlotsEndsAt: in30d,
+      })?.toISOString(),
+      in30d.toISOString()
+    );
+    assert.equal(
+      capBranchInheritedPeriodEnd({
+        planPeriodEnd: in30d,
+        planMaxStores: 1,
+        extraBranchSlotsEndsAt: in365d,
+      })?.toISOString(),
+      in30d.toISOString()
+    );
+
     // Dynamic yearly savings months
     assert.equal(computeYearlySavedMonths(25000, 250000), 2);
     assert.equal(computeYearlySavedMonths(25000, 200000), 4);
 
-    // Schema validation for ADDON requests
+    // Schema validation for ADDON / ADDON_RENEW requests & mandatory slip image
+    const sampleSlip =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     assert.equal(
       submitSubscriptionRequestSchema.safeParse({
         requestType: 'ADDON',
@@ -1624,6 +1661,7 @@ describe('Audit v2 Critical & High Regressions', () => {
         extraBranchQty: 0,
         paymentProvider: 'KBZPAY',
         transactionRef: 'REF12345',
+        slipImage: sampleSlip,
       }).success,
       false
     );
@@ -1636,6 +1674,19 @@ describe('Audit v2 Critical & High Regressions', () => {
         extraBranchQty: 0,
         paymentProvider: 'KBZPAY',
         transactionRef: 'REF12345',
+      }).success,
+      false // missing required slipImage
+    );
+    assert.equal(
+      submitSubscriptionRequestSchema.safeParse({
+        requestType: 'ADDON_RENEW',
+        targetPlanCode: 'PRO',
+        billingCycle: 'MONTHLY',
+        extraUserQty: 2,
+        extraBranchQty: 0,
+        paymentProvider: 'KBZPAY',
+        transactionRef: 'REF12345',
+        slipImage: sampleSlip,
       }).success,
       true
     );
