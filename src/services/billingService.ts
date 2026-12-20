@@ -21,6 +21,8 @@ import {
   notifyAdminNewPaymentSlip,
   notifyOwnerSlipReviewed,
 } from '@/services/billingEmailService';
+import { notifyAdminTelegram } from '@/services/telegramBotService';
+import { escapeTelegramHtml } from '@/lib/telegramKnowledge';
 import { logPlatformAudit } from '@/services/platformAdminService';
 import type {
   GenerateVouchersInput,
@@ -205,6 +207,7 @@ export async function getStoreBillingSummary(user: AuthUser) {
       bankTransferNotes: platform.bankTransferNotes,
       supportPhone: platform.supportPhone,
       supportViber: platform.supportViber,
+      supportTelegram: platform.supportTelegram,
       supportEmail: platform.supportEmail,
     },
     requests: requests.map((r) => ({
@@ -503,6 +506,18 @@ export async function submitSubscriptionPaymentRequest(
     transactionRef: created.transactionRef,
     submittedAt: created.createdAt,
   });
+
+  await notifyAdminTelegram(
+    [
+      `💳 <b>New Payment Slip Submitted!</b>`,
+      `🏪 <b>Store:</b> ${escapeTelegramHtml(user.store.name)}`,
+      `👤 <b>Owner:</b> ${escapeTelegramHtml(user.name)} (${escapeTelegramHtml(user.email)})`,
+      `📦 <b>Item:</b> ${escapeTelegramHtml(auditItemLabel)} (${escapeTelegramHtml(created.billingCycle)})`,
+      `💰 <b>Amount:</b> K ${Math.round(toNumber(created.amountMmk)).toLocaleString('en-US')}`,
+      `🏦 <b>Method:</b> ${escapeTelegramHtml(created.paymentProvider)} · Ref: <code>${escapeTelegramHtml(created.transactionRef)}</code>`,
+      `👉 Review: https://tallymm.shop/admin`,
+    ].join('\n')
+  );
 
   return {
     id: created.id,

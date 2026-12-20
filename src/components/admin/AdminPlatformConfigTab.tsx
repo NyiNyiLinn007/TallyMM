@@ -78,6 +78,7 @@ export function AdminPlatformConfigTab({
           bankTransferNotes: config.bankTransferNotes ?? '',
           supportPhone: config.supportPhone ?? '',
           supportViber: config.supportViber ?? '',
+          supportTelegram: config.supportTelegram ?? '',
           supportEmail: config.supportEmail ?? '',
           allowSelfRegistration: config.allowSelfRegistration,
           requireEmailVerification: config.requireEmailVerification,
@@ -511,6 +512,16 @@ export function AdminPlatformConfigTab({
                 value={config.supportViber ?? ''}
                 onChange={(e) => updateField('supportViber', e.target.value || null)}
                 placeholder="09-xxxxxxxxx"
+              />
+            </div>
+            <div className="input-group">
+              <label className="input-label">{t('Support Telegram Bot', 'Telegram Bot အကူအညီ')}</label>
+              <input
+                type="text"
+                className="input"
+                value={config.supportTelegram ?? ''}
+                onChange={(e) => updateField('supportTelegram', e.target.value || null)}
+                placeholder="https://t.me/tallymm_bot"
               />
             </div>
             <div className="input-group">

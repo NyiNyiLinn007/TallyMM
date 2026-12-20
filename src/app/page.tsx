@@ -137,6 +137,7 @@ export default async function RootPage() {
       support={{
         phone: platformConfig.supportPhone,
         viber: platformConfig.supportViber,
+        telegram: platformConfig.supportTelegram,
         email: platformConfig.supportEmail,
       }}
       allowSelfRegistration={offer.canSelfRegister}

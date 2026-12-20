@@ -58,6 +58,7 @@ model PlatformConfig {
   bankTransferNotes        String?
   supportPhone             String?
   supportViber             String?
+  supportTelegram          String?
   supportEmail             String?
   allowSelfRegistration    Boolean  @default(true)
   requireEmailVerification Boolean  @default(true)

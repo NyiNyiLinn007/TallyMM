@@ -25,6 +25,7 @@ export default async function PrivacyPage() {
       support={{
         phone: platformConfig.supportPhone,
         viber: platformConfig.supportViber,
+        telegram: platformConfig.supportTelegram,
         email: platformConfig.supportEmail,
       }}
     />

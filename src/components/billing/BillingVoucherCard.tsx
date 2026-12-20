@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/contexts/ToastContext';
-import { CheckCircle2, Tag } from '@/components/ui/Icons';
+import { normalizeTelegramContact } from '@/lib/telegramHelper';
+import { CheckCircle2, Send, Tag } from '@/components/ui/Icons';
 import {
   getVoucherRedeemErrorMessage,
   type BillingPaymentConfig,
@@ -56,8 +57,12 @@ export function BillingVoucherCard({
     }
   }
 
+  const telegram = normalizeTelegramContact(paymentConfig.supportTelegram);
   const hasSupportInfo = Boolean(
-    paymentConfig.supportPhone || paymentConfig.supportViber || paymentConfig.supportEmail
+    paymentConfig.supportPhone ||
+      paymentConfig.supportViber ||
+      telegram ||
+      paymentConfig.supportEmail
   );
 
   return (
@@ -119,6 +124,27 @@ export function BillingVoucherCard({
           {paymentConfig.supportViber && (
             <div>
               Viber: <strong>{paymentConfig.supportViber}</strong>
+            </div>
+          )}
+          {telegram && (
+            <div>
+              {t('Telegram Support Bot', 'Telegram Bot အကူအညီ')}:{' '}
+              <a
+                href={telegram.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  color: 'var(--primary)',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                <Send size={12} strokeWidth={2} />
+                {telegram.handle}
+              </a>
             </div>
           )}
           {paymentConfig.supportEmail && (

@@ -18,6 +18,7 @@ export interface BillingPaymentConfig {
   bankTransferNotes: string | null;
   supportPhone: string | null;
   supportViber: string | null;
+  supportTelegram: string | null;
   supportEmail: string | null;
 }
 

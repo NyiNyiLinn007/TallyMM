@@ -2,12 +2,15 @@
 
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n';
+import { normalizeTelegramContact } from '@/lib/telegramHelper';
 import { BrandWordmark } from '@/components/ui/BrandLogo';
+import { Send } from '@/components/ui/Icons';
 
 interface PublicFooterProps {
   support?: {
     phone?: string | null;
     viber?: string | null;
+    telegram?: string | null;
     email?: string | null;
   };
   allowSelfRegistration?: boolean;
@@ -20,6 +23,7 @@ export function PublicFooter({
   trialDays = 14,
 }: PublicFooterProps) {
   const { t } = useI18n();
+  const telegram = normalizeTelegramContact(support?.telegram);
 
   return (
     <footer
@@ -91,6 +95,24 @@ export function PublicFooter({
             </Link>
             {support?.phone && <span>{t('Phone', 'ဖုန်း')}: {support.phone}</span>}
             {support?.viber && <span>Viber: {support.viber}</span>}
+            {telegram && (
+              <a
+                href={telegram.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  color: 'var(--primary)',
+                  textDecoration: 'none',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <Send size={12} strokeWidth={2} />
+                {t('Telegram Support Bot', 'Telegram Bot အကူအညီ')}: {telegram.handle}
+              </a>
+            )}
             {support?.email && <span>{t('Email', 'အီးမေးလ်')}: {support.email}</span>}
           </div>
         </div>

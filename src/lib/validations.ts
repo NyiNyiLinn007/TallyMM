@@ -574,6 +574,19 @@ export const updatePlatformConfigSchema = z.object({
   bankTransferNotes: z.string().trim().max(1000).optional().nullable(),
   supportPhone: z.string().trim().max(40).optional().nullable(),
   supportViber: z.string().trim().max(60).optional().nullable(),
+  supportTelegram: z
+    .string()
+    .trim()
+    .max(120)
+    .refine(
+      (v) =>
+        v === '' ||
+        /^@?[A-Za-z0-9_]{3,64}$/.test(v) ||
+        /^https?:\/\/(www\.)?(t\.me|telegram\.me)\/[A-Za-z0-9_]{3,64}\/?$/i.test(v),
+      'Invalid Telegram handle or t.me link'
+    )
+    .optional()
+    .nullable(),
   supportEmail: z
     .string()
     .trim()

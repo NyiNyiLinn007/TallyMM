@@ -75,6 +75,7 @@ export interface PlatformConfigDTO extends AddonPricingDTO {
   bankTransferNotes: string | null;
   supportPhone: string | null;
   supportViber: string | null;
+  supportTelegram: string | null;
   supportEmail: string | null;
   allowSelfRegistration: boolean;
   requireEmailVerification: boolean;

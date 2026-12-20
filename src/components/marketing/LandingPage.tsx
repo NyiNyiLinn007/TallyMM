@@ -30,6 +30,7 @@ interface LandingPageProps {
   support: {
     phone?: string | null;
     viber?: string | null;
+    telegram?: string | null;
     email?: string | null;
   };
   allowSelfRegistration?: boolean;

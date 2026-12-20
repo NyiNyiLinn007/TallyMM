@@ -29,6 +29,7 @@ export async function GET() {
         support: {
           phone: platform.supportPhone,
           viber: platform.supportViber,
+          telegram: platform.supportTelegram,
           email: platform.supportEmail,
         },
         addonPricing: {

@@ -52,6 +52,7 @@ export const PUBLIC_API_PATHS = [
   '/api/plans/public',
   '/api/cron/subscriptions',
   '/api/webhooks/resend-inbound',
+  '/api/webhooks/telegram',
 ] as const;
 
 export function isPublicPath(pathname: string): boolean {

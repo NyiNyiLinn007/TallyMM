@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/contexts/ToastContext';
+import { normalizeTelegramContact } from '@/lib/telegramHelper';
 import {
   GUIDE_CHAPTERS_PART_1,
   GUIDE_CHAPTERS_PART_2,
@@ -19,6 +20,7 @@ import {
   HelpCircle,
   Printer,
   Search,
+  Send,
   X,
 } from '@/components/ui/Icons';
 
@@ -44,11 +46,16 @@ function chapterMatchesQuery(chapter: GuideChapter, q: string): boolean {
   );
 }
 
-export function GuideClient() {
+interface GuideClientProps {
+  supportTelegram?: string | null;
+}
+
+export function GuideClient({ supportTelegram }: GuideClientProps) {
   const { language, t } = useI18n();
   const { addToast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [zoomImage, setZoomImage] = useState<{ src: string; title: string } | null>(null);
+  const telegram = normalizeTelegramContact(supportTelegram);
 
   const pick = (text: BilingualText) => (language === 'mm' ? text.mm : text.en);
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -148,6 +155,18 @@ export function GuideClient() {
               <Printer size={15} strokeWidth={1.75} />
               {t('Print / Save PDF', 'PDF ထုတ်သိမ်းရန်')}
             </button>
+            {telegram && (
+              <a
+                href={telegram.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-primary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
+              >
+                <Send size={14} strokeWidth={1.75} />
+                {t('Ask Telegram Bot', 'Telegram Bot မေးရန်')}
+              </a>
+            )}
           </div>
         </div>
       </section>

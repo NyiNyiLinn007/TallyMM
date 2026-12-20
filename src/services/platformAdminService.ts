@@ -396,6 +396,7 @@ export async function updatePlatformConfigAsAdmin(
     bankTransferNotes: input.bankTransferNotes?.trim() || null,
     supportPhone: input.supportPhone?.trim() || null,
     supportViber: input.supportViber?.trim() || null,
+    supportTelegram: input.supportTelegram?.trim() || null,
     supportEmail: input.supportEmail?.trim() || null,
     allowSelfRegistration: input.allowSelfRegistration,
     requireEmailVerification: input.requireEmailVerification,

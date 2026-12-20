@@ -85,6 +85,12 @@ import {
   GUIDE_CHAPTERS_PART_2,
   GUIDE_FAQ_ITEMS,
 } from '@/lib/guideData';
+import { normalizeTelegramContact } from '@/lib/telegramHelper';
+import {
+  escapeTelegramHtml,
+  extractAdminReplyTargetChatId,
+  verifyTelegramWebhookSecret,
+} from '@/lib/telegramKnowledge';
 import {
   THEME_ACCENTS,
   getThemeMetaColor,
@@ -2372,5 +2378,29 @@ describe('Audit v2 Critical & High Regressions', () => {
       }
     }
     assert.equal(screenshotPaths.length, 14);
+
+    // Telegram Support Bot webhook auth, safe handle normalization & Admin reply relay parsing
+    assert.equal(isPublicPath('/api/webhooks/telegram'), true);
+    assert.equal(verifyTelegramWebhookSecret('secret_123', 'secret_123'), true);
+    assert.equal(verifyTelegramWebhookSecret('wrong', 'secret_123'), false);
+    assert.equal(verifyTelegramWebhookSecret(null, 'secret_123'), false);
+    assert.deepEqual(normalizeTelegramContact('@tallymm_bot'), {
+      username: 'tallymm_bot',
+      handle: '@tallymm_bot',
+      url: 'https://t.me/tallymm_bot',
+    });
+    assert.deepEqual(normalizeTelegramContact('https://t.me/tallymm_bot/'), {
+      username: 'tallymm_bot',
+      handle: '@tallymm_bot',
+      url: 'https://t.me/tallymm_bot',
+    });
+    assert.equal(normalizeTelegramContact('javascript:alert(1)'), null);
+    assert.equal(normalizeTelegramContact('https://evil.example/tallymm_bot'), null);
+    assert.equal(escapeTelegramHtml('<script>&"ok"</script>'), '&lt;script&gt;&amp;"ok"&lt;/script&gt;');
+    assert.equal(
+      extractAdminReplyTargetChatId('📩 Support\n[#CID:987654321]\nFrom: Aye'),
+      '987654321'
+    );
+    assert.equal(extractAdminReplyTargetChatId('normal message'), null);
   });
 });

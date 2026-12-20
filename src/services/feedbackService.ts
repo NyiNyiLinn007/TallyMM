@@ -4,6 +4,8 @@ import { ApiError, type AuthUser } from '@/lib/apiAuth';
 import { consumeRateLimit, normalizeRateLimitPart } from '@/lib/rateLimit';
 import { logAudit } from '@/services/auditService';
 import { logPlatformAudit } from '@/services/platformAdminService';
+import { notifyAdminTelegram } from '@/services/telegramBotService';
+import { escapeTelegramHtml } from '@/lib/telegramKnowledge';
 import type {
   CreateStoreFeedbackInput,
   ReplyStoreFeedbackInput,
@@ -130,6 +132,20 @@ export async function createStoreFeedback(
 
     return row;
   });
+
+  await notifyAdminTelegram(
+    [
+      `💬 <b>New Store Owner Feedback</b>`,
+      `🏪 <b>Store:</b> ${escapeTelegramHtml(user.store.name)}`,
+      `👤 <b>From:</b> ${escapeTelegramHtml(user.name)} (${escapeTelegramHtml(user.email)})`,
+      `🏷️ <b>Category:</b> ${escapeTelegramHtml(created.category)}${created.rating ? ` · ⭐ ${created.rating}/5` : ''}`,
+      `📌 <b>Subject:</b> ${escapeTelegramHtml(created.subject)}`,
+      ``,
+      escapeTelegramHtml(created.message.slice(0, 500)),
+      ``,
+      `👉 Reply: https://tallymm.shop/admin`,
+    ].join('\n')
+  );
 
   return {
     id: created.id,

@@ -30,12 +30,13 @@ export default async function GuidePage() {
           trialDays={offer.days}
         />
       </div>
-      <GuideClient />
+      <GuideClient supportTelegram={platformConfig.supportTelegram} />
       <div className="no-print">
         <PublicFooter
           support={{
             phone: platformConfig.supportPhone,
             viber: platformConfig.supportViber,
+            telegram: platformConfig.supportTelegram,
             email: platformConfig.supportEmail,
           }}
           allowSelfRegistration={offer.canSelfRegister}

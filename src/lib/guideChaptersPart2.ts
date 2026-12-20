@@ -456,8 +456,8 @@ export const GUIDE_FAQ_ITEMS: GuideFaqItem[] = [
       mm: 'အကူအညီလိုရင် သို့မဟုတ် Feature အသစ်အကြံပြုချင်ရင် ဘယ်လိုဆက်သွယ်ရမလဲ?',
     },
     answer: {
-      en: 'Store owners can send suggestions or issue reports with screenshots directly from the Sidebar → "Send Feedback" (/feedback) and track Admin replies live, or reach us via the support email/phone/Viber shown at the bottom of this page.',
-      mm: 'ဆိုင်ပိုင်ရှင်များသည် Sidebar ရှိ "အကြံပြုစာ ပို့ရန်" (/feedback) မှ ဓာတ်ပုံနှင့်တကွ တိုက်ရိုက်ပေးပို့၍ Admin ပြန်ကြားချက်ကို ကြည့်နိုင်သလို စာမျက်နှာအောက်ခြေရှိ Support အီးမေးလ်/ဖုန်း/Viber မှလည်း ဆက်သွယ်နိုင်ပါသည်။',
+      en: 'Chat 24/7 with our Telegram Support Bot (@tallymm_bot — instant Myanmar/English answers & private Admin relay), submit suggestions with screenshots directly from Sidebar → "Send Feedback" (/feedback), or email support@tallymm.shop.',
+      mm: 'ကျွန်ုပ်တို့၏ 24/7 Telegram Support Bot (@tallymm_bot) တွင် မြန်မာ/English ဖြင့် ချက်ချင်းမေးမြန်းနိုင်သလို Admin ထံ တိုက်ရိုက်စာပို့နိုင်ပါသည်။ ဆိုင်ပိုင်ရှင်များသည် Sidebar ရှိ "အကြံပြုစာ ပို့ရန်" (/feedback) သို့မဟုတ် support@tallymm.shop မှလည်း ဆက်သွယ်နိုင်ပါသည်။',
     },
   },
 ];

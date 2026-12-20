@@ -5,6 +5,8 @@ import { buildDefaultStoreRolesSeed } from '@/lib/permissions';
 import { getPlanConfig, getPlatformConfig } from '@/lib/planCache';
 import { slugifyStoreName } from '@/lib/tenantContext';
 import { consumeRateLimit, normalizeRateLimitPart } from '@/lib/rateLimit';
+import { notifyAdminTelegram } from '@/services/telegramBotService';
+import { escapeTelegramHtml } from '@/lib/telegramKnowledge';
 import { maskEmailAddress } from '@/lib/mailer';
 import { issueVerificationOtp, verifyAndConsumeOtp } from '@/services/authTokenService';
 import type { RegisterAccountInput } from '@/lib/validations';
@@ -329,7 +331,7 @@ export async function verifyAccountEmail(params: {
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, emailVerifiedAt: true, lastLoginAt: true },
+    select: { id: true, name: true, emailVerifiedAt: true, lastLoginAt: true },
   });
   if (!user) {
     throw new ApiError('Account not found', 404);
@@ -343,6 +345,14 @@ export async function verifyAccountEmail(params: {
     if (!user.lastLoginAt) {
       await activateFreshTrialWindowOnFirstVerify(user.id);
     }
+    await notifyAdminTelegram(
+      [
+        `🎉 <b>New Store Account Verified!</b>`,
+        `👤 <b>Owner:</b> ${escapeTelegramHtml(user.name)}`,
+        `📧 <b>Email:</b> ${escapeTelegramHtml(email)}`,
+        `👉 Admin: https://tallymm.shop/admin`,
+      ].join('\n')
+    );
   }
 
   return { verified: true, email };
