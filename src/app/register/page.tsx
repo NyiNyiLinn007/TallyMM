@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import { Sparkles, ChevronLeft, Moon, Sun } from '@/components/ui/Icons';
 import { ThemeAccentPicker } from '@/components/ui/ThemeAccentPicker';
 import { BrandLogoIcon } from '@/components/ui/BrandLogo';
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 
 const BUSINESS_TYPES = [
   { value: 'RETAIL', en: 'Retail Shop', mm: 'လက်လီအရောင်းဆိုင်' },
@@ -35,6 +36,7 @@ export default function RegisterPage() {
   const [error, setError] = useState('');
   const [pendingVerifyEmail, setPendingVerifyEmail] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false);
   const [trialOffer, setTrialOffer] = useState<{
     planCode: string;
     days: number;
@@ -53,6 +55,7 @@ export default function RegisterPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (!cancelled && json) {
+          setGoogleAuthEnabled(Boolean(json.googleAuthEnabled));
           setTrialOffer({
             planCode: json.trial?.planCode ?? 'PRO',
             days: typeof json.trial?.days === 'number' ? json.trial.days : 0,
@@ -225,6 +228,14 @@ export default function RegisterPage() {
               </div>
             )}
           </div>
+        )}
+
+        {googleAuthEnabled && trialOffer.canSelfRegister && (
+          <GoogleSignInButton
+            mode="signup"
+            disabled={submitting}
+            onError={(msg) => setError(msg)}
+          />
         )}
 
         <form className="login-form" onSubmit={handleSubmit}>

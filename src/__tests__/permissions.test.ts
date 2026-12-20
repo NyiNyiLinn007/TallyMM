@@ -62,6 +62,10 @@ import {
   generateSubscriptionInvoiceNumber,
   generateVoucherCodeString,
 } from '@/services/billingService';
+import {
+  deriveDefaultShopNameFromGoogleUser,
+  isGoogleAuthConfigured,
+} from '@/services/selfServiceAuthService';
 import { isPublicPath } from '@/lib/auth.config';
 
 describe('Custom Store Role & Permission Matrix', () => {
@@ -957,6 +961,22 @@ describe('Audit v4 Lifecycle, Trial Sync, Promo Scaling & Password Hardening Inv
     );
     assert.throws(() =>
       assertEmailProviderAllowedInRuntime('dev', { NODE_ENV: 'production' })
+    );
+
+    // Google Sign-In config detection & default store name derivation
+    assert.equal(isGoogleAuthConfigured({}), false);
+    assert.equal(isGoogleAuthConfigured({ GOOGLE_CLIENT_ID: 'id-only' }), false);
+    assert.equal(
+      isGoogleAuthConfigured({ GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'sec' }),
+      true
+    );
+    assert.equal(
+      deriveDefaultShopNameFromGoogleUser('Kyaw Zin', 'kyaw@gmail.com'),
+      "Kyaw Zin's Store"
+    );
+    assert.equal(
+      deriveDefaultShopNameFromGoogleUser('', 'shwemart@gmail.com'),
+      "shwemart's Store"
     );
   });
 });

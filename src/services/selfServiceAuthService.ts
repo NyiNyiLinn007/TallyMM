@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import prisma from '@/lib/prisma';
 import { ApiError } from '@/lib/apiAuth';
@@ -493,4 +494,360 @@ export async function completePasswordReset(params: {
   }
 
   return { reset: true, email };
+}
+
+export function isGoogleAuthConfigured(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return Boolean(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim());
+}
+
+export function deriveDefaultShopNameFromGoogleUser(
+  displayName: string | null | undefined,
+  email: string
+): string {
+  const cleanName = (displayName || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleanName) {
+    const base = `${cleanName}'s Store`;
+    return base.length <= 80 ? base : cleanName.slice(0, 80);
+  }
+  const emailLocal = email.split('@')[0]?.replace(/[^a-zA-Z0-9._-]+/g, ' ').trim();
+  if (emailLocal) {
+    return `${emailLocal}'s Store`.slice(0, 80);
+  }
+  return 'My Store';
+}
+
+export type GoogleAuthErrorCode =
+  | 'GoogleEmailUnverified'
+  | 'GooglePlatformAdminBlocked'
+  | 'AccountDisabled'
+  | 'StoreSuspended'
+  | 'MaintenanceMode'
+  | 'RegistrationDisabled'
+  | 'RateLimited';
+
+export type GoogleAuthResult =
+  | {
+      ok: true;
+      isNewUser: boolean;
+      user: {
+        id: string;
+        name: string;
+        email: string;
+        role: string;
+        sessionVersion: number;
+        isPlatformAdmin: boolean;
+        activeStoreId: string;
+      };
+    }
+  | {
+      ok: false;
+      errorCode: GoogleAuthErrorCode;
+    };
+
+/**
+ * Authenticates an existing TallyMM user or atomically provisions a brand-new Store Owner
+ * (with default trial plan + onboarding modal enabled) using a verified Google OIDC profile.
+ *
+ * Security invariants:
+ * - Requires Google `email_verified === true` (never trusts unverified OAuth claims).
+ * - Blocks Platform Admin accounts from Google OAuth (password-only hardening, matching S-1).
+ * - Wipes attacker-chosen passwords on untouched unverified squatted signups upon verified Google login.
+ * - Enforces PlatformConfig `maintenanceMode`, `allowSelfRegistration`, and per-email signup rate limits.
+ */
+export async function authenticateOrProvisionGoogleUser(params: {
+  email: string;
+  emailVerified: boolean;
+  name?: string | null;
+}): Promise<GoogleAuthResult> {
+  const rawEmail = params.email?.trim() || '';
+  if (!params.emailVerified || !rawEmail) {
+    return { ok: false, errorCode: 'GoogleEmailUnverified' };
+  }
+
+  const email = normalizeRateLimitPart(rawEmail);
+  const now = new Date();
+
+  const existing = await prisma.user.findUnique({
+    where: { email },
+    include: {
+      storeMemberships: {
+        where: { isActive: true, store: { isActive: true } },
+        orderBy: [{ isOwner: 'desc' }, { joinedAt: 'asc' }],
+        select: {
+          storeId: true,
+          store: {
+            select: {
+              _count: {
+                select: {
+                  members: true,
+                  sales: true,
+                  products: true,
+                  subscriptionInvoices: true,
+                  subscriptionRequests: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (existing) {
+    if (existing.isPlatformAdmin) {
+      return { ok: false, errorCode: 'GooglePlatformAdminBlocked' };
+    }
+    if (!existing.isActive) {
+      return { ok: false, errorCode: 'AccountDisabled' };
+    }
+
+    const resolvedStoreId =
+      existing.storeMemberships.find((m) => m.storeId === existing.defaultStoreId)?.storeId ??
+      existing.storeMemberships[0]?.storeId ??
+      null;
+
+    if (!resolvedStoreId) {
+      return { ok: false, errorCode: 'StoreSuspended' };
+    }
+
+    const wasUnverified = !existing.emailVerifiedAt;
+    const isUntouchedUnverified =
+      wasUnverified &&
+      existing.lastLoginAt === null &&
+      existing.storeMemberships.every(
+        (m) =>
+          m.store._count.members <= 1 &&
+          m.store._count.sales === 0 &&
+          m.store._count.products === 0 &&
+          m.store._count.subscriptionInvoices === 0 &&
+          m.store._count.subscriptionRequests === 0
+      );
+
+    // If a squatter previously registered this email without verifying it, replace their password
+    // with an unguessable random hash now that the real email owner proved ownership via Google.
+    const rotatedPasswordHash = isUntouchedUnverified
+      ? await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
+      : null;
+
+    const updated = await prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        sessionVersion: { increment: 1 },
+        lastLoginAt: now,
+        ...(wasUnverified ? { emailVerifiedAt: now } : {}),
+        ...(rotatedPasswordHash ? { password: rotatedPasswordHash } : {}),
+        ...(existing.defaultStoreId !== resolvedStoreId ? { defaultStoreId: resolvedStoreId } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        sessionVersion: true,
+        isPlatformAdmin: true,
+      },
+    });
+
+    if (wasUnverified && existing.lastLoginAt === null) {
+      await activateFreshTrialWindowOnFirstVerify(existing.id);
+    }
+
+    return {
+      ok: true,
+      isNewUser: false,
+      user: {
+        id: updated.id,
+        name: updated.name,
+        email: updated.email,
+        role: updated.role,
+        sessionVersion: updated.sessionVersion,
+        isPlatformAdmin: false,
+        activeStoreId: resolvedStoreId,
+      },
+    };
+  }
+
+  // Brand-new store owner registration via Google
+  const platform = await getPlatformConfig({ bypassCache: true });
+  if (platform.maintenanceMode) {
+    return { ok: false, errorCode: 'MaintenanceMode' };
+  }
+  if (!platform.allowSelfRegistration) {
+    return { ok: false, errorCode: 'RegistrationDisabled' };
+  }
+
+  const rate = await consumeRateLimit(`register:google:${email}`, {
+    limit: 5,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!rate.allowed) {
+    return { ok: false, errorCode: 'RateLimited' };
+  }
+
+  const fullName =
+    (params.name || '')
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80) ||
+    email.split('@')[0]?.slice(0, 80) ||
+    'Store Owner';
+  const shopName = deriveDefaultShopNameFromGoogleUser(params.name, email);
+  const randomPasswordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+
+  const trialPlanCodeCandidate = platform.defaultTrialPlanCode || 'PRO';
+  const trialPlanRow = await getPlanConfig(trialPlanCodeCandidate, { bypassCache: true });
+  const trialDays = Math.max(0, platform.defaultTrialDays);
+  const hasTrial = Boolean(
+    trialPlanRow && trialPlanRow.isActive && trialPlanRow.code !== 'FREE' && trialDays > 0
+  );
+  const assignedPlanCode = hasTrial && trialPlanRow ? trialPlanRow.code : 'FREE';
+  const trialEndsAt = hasTrial ? new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000) : null;
+
+  let provisioned: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    sessionVersion: number;
+    storeId: string;
+    storeName: string;
+  } | null = null;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidateSlug = slugifyStoreName(shopName);
+    try {
+      provisioned = await prisma.$transaction(async (tx) => {
+        const createdUser = await tx.user.create({
+          data: {
+            name: fullName,
+            email,
+            password: randomPasswordHash,
+            role: 'ADMIN',
+            isActive: true,
+            isPlatformAdmin: false,
+            emailVerifiedAt: now,
+            sessionVersion: 1,
+            lastLoginAt: now,
+          },
+        });
+
+        const createdStore = await tx.store.create({
+          data: {
+            name: shopName,
+            slug: candidateSlug,
+            businessType: 'RETAIL',
+            planCode: assignedPlanCode,
+            subscriptionStatus: hasTrial ? 'TRIALING' : 'ACTIVE',
+            trialEndsAt,
+            onboardingCompleted: false,
+            hasDemoData: false,
+            isActive: true,
+          },
+          select: { id: true, name: true },
+        });
+
+        await tx.settings.create({
+          data: {
+            storeId: createdStore.id,
+            businessName: shopName,
+            businessNameMm: shopName,
+            taxRate: 0,
+            currencySymbol: 'K',
+          },
+        });
+
+        const roleSeeds = buildDefaultStoreRolesSeed(createdStore.id);
+        let ownerRoleId = '';
+        for (const seed of roleSeeds) {
+          const createdRole = await tx.storeRole.create({
+            data: {
+              storeId: seed.storeId,
+              name: seed.name,
+              description: seed.description,
+              systemKey: seed.systemKey,
+              permissions: seed.permissions as unknown as object,
+            },
+          });
+          if (seed.systemKey === 'OWNER') {
+            ownerRoleId = createdRole.id;
+          }
+        }
+
+        await tx.storeMember.create({
+          data: {
+            storeId: createdStore.id,
+            userId: createdUser.id,
+            storeRoleId: ownerRoleId,
+            isOwner: true,
+            isActive: true,
+          },
+        });
+
+        await tx.user.update({
+          where: { id: createdUser.id },
+          data: { defaultStoreId: createdStore.id },
+        });
+
+        return {
+          id: createdUser.id,
+          name: createdUser.name,
+          email: createdUser.email,
+          role: createdUser.role,
+          sessionVersion: createdUser.sessionVersion,
+          storeId: createdStore.id,
+          storeName: createdStore.name,
+        };
+      });
+      break;
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? (err as { code?: string }).code
+          : undefined;
+      const target =
+        err && typeof err === 'object' && 'meta' in err
+          ? (err as { meta?: { target?: string[] | string } }).meta?.target
+          : undefined;
+      const isSlugCollision =
+        code === 'P2002' &&
+        (Array.isArray(target) ? target.includes('slug') : String(target ?? '').includes('slug'));
+      if (isSlugCollision && attempt < 4) {
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  if (!provisioned) {
+    throw new Error('Failed to provision Google store account');
+  }
+
+  notifyAdminTelegram(
+    [
+      '🎉 <b>New TallyMM Store Signup (Google)</b>',
+      `🏪 Store: ${escapeTelegramHtml(provisioned.storeName)}`,
+      `👤 Owner: ${escapeTelegramHtml(provisioned.name)} (${escapeTelegramHtml(maskEmailAddress(provisioned.email))})`,
+      `📦 Plan: ${escapeTelegramHtml(assignedPlanCode)}${hasTrial ? ` (${trialDays}-day trial)` : ''}`,
+    ].join('\n')
+  );
+
+  return {
+    ok: true,
+    isNewUser: true,
+    user: {
+      id: provisioned.id,
+      name: provisioned.name,
+      email: provisioned.email,
+      role: provisioned.role,
+      sessionVersion: provisioned.sessionVersion,
+      isPlatformAdmin: false,
+      activeStoreId: provisioned.storeId,
+    },
+  };
 }

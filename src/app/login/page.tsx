@@ -13,6 +13,7 @@ import { clearCustomerDisplayStorage } from '@/lib/customerDisplayChannel';
 import { CheckCircle2, ChevronLeft, Moon, Sun } from '@/components/ui/Icons';
 import { ThemeAccentPicker } from '@/components/ui/ThemeAccentPicker';
 import { BrandLogoIcon, BrandWordmark } from '@/components/ui/BrandLogo';
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 
 function clearResidualClientTenantState() {
   useCartStore.getState().clearOnLogout();
@@ -38,6 +39,7 @@ export default function LoginPage() {
   const [notice, setNotice] = useState('');
   const [needsVerifyEmail, setNeedsVerifyEmail] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false);
   const [trialOffer, setTrialOffer] = useState<{
     planCode: string;
     days: number;
@@ -54,6 +56,7 @@ export default function LoginPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (!cancelled && json) {
+          setGoogleAuthEnabled(Boolean(json.googleAuthEnabled));
           setTrialOffer({
             planCode: json.trial?.planCode ?? 'PRO',
             days: typeof json.trial?.days === 'number' ? json.trial.days : 0,
@@ -112,6 +115,48 @@ export default function LoginPage() {
           'Account created successfully! Sign in to get started.',
           'အကောင့်အသစ် ဖွင့်လှစ်ပြီးပါပြီ! စတင်အသုံးပြုရန် ဝင်ရောက်ပါ။'
         )
+      );
+      window.history.replaceState({}, '', '/login');
+    } else if (params.get('error')) {
+      const oauthErr = params.get('error');
+      const errorMessages: Record<string, [string, string]> = {
+        GoogleEmailUnverified: [
+          'Your Google account email is not verified. Please verify it in Google first.',
+          'သင့် Google အီးမေးလ်သည် အတည်ပြုမထားသေးပါ။ Google တွင် အတည်ပြုပြီးမှ ထပ်မံကြိုးစားပါ။',
+        ],
+        GooglePlatformAdminBlocked: [
+          'Platform Administrator accounts must sign in using email and password.',
+          'Platform Administrator အကောင့်များသည် အီးမေးလ်နှင့် စကားဝှက်ဖြင့်သာ ဝင်ရောက်ရပါမည်။',
+        ],
+        AccountDisabled: [
+          'Your account has been deactivated. Please contact your store owner or TallyMM support.',
+          'သင့်အကောင့်ကို ပိတ်ထားပါသည်။ ဆိုင်ပိုင်ရှင် သို့မဟုတ် TallyMM Support သို့ ဆက်သွယ်ပါ။',
+        ],
+        MaintenanceMode: [
+          'TallyMM is currently undergoing maintenance. New signups are temporarily paused.',
+          'စနစ်ပြုပြင်ထိန်းသိမ်းနေသဖြင့် အကောင့်အသစ်ဖွင့်ခြင်းကို ခေတ္တရပ်နားထားပါသည်။',
+        ],
+        RegistrationDisabled: [
+          'New account registration is currently paused by the platform administrator.',
+          'အကောင့်အသစ် ဖွင့်လှစ်ခြင်းကို ခေတ္တရပ်နားထားပါသည်။',
+        ],
+        RateLimited: [
+          'Too many sign-in attempts. Please wait a while and try again.',
+          'ဝင်ရောက်ရန် ကြိုးစားမှု များလွန်းနေပါသည်။ ခဏစောင့်ပြီး ထပ်မံကြိုးစားပါ။',
+        ],
+        AccessDenied: [
+          'Google sign-in was cancelled or denied.',
+          'Google ဖြင့် ဝင်ရောက်မှုကို ပယ်ဖျက်လိုက်ပါသည်။',
+        ],
+      };
+      const matched = oauthErr ? errorMessages[oauthErr] : undefined;
+      setError(
+        matched
+          ? t(matched[0], matched[1])
+          : t(
+              'Google sign-in failed. Please try again or use your email and password.',
+              'Google ဖြင့် ဝင်ရောက်မှု မအောင်မြင်ပါ။ ထပ်မံကြိုးစားပါ သို့မဟုတ် အီးမေးလ်ဖြင့် ဝင်ရောက်ပါ။'
+            )
       );
       window.history.replaceState({}, '', '/login');
     }
@@ -264,6 +309,15 @@ export default function LoginPage() {
               </div>
             )}
           </div>
+        )}
+
+        {/* Google Sign-In */}
+        {googleAuthEnabled && (
+          <GoogleSignInButton
+            mode="signin"
+            disabled={isLoading}
+            onError={(msg) => setError(msg)}
+          />
         )}
 
         {/* Login Form */}

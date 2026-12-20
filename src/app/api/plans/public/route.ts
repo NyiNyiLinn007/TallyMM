@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { handleApiError } from '@/lib/apiAuth';
 import { getAllPlanConfigs, getPlatformConfig } from '@/lib/planCache';
 import { resolveEffectiveTrialOffer } from '@/lib/planHelpers';
+import { isGoogleAuthConfigured } from '@/services/selfServiceAuthService';
 
 export async function GET() {
   try {
@@ -26,6 +27,7 @@ export async function GET() {
         },
         canSelfRegister: offer.canSelfRegister,
         maintenanceMode: offer.maintenanceMode,
+        googleAuthEnabled: isGoogleAuthConfigured(),
         support: {
           phone: platform.supportPhone,
           viber: platform.supportViber,

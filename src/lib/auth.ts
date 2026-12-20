@@ -4,11 +4,16 @@
  */
 import NextAuth, { CredentialsSignin } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
+import Google from 'next-auth/providers/google';
 import { compare } from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { authConfig } from '@/lib/auth.config';
 import { getPlatformConfig } from '@/lib/planCache';
 import { loginCredentialsSchema } from '@/lib/validations';
+import {
+  authenticateOrProvisionGoogleUser,
+  isGoogleAuthConfigured,
+} from '@/services/selfServiceAuthService';
 
 class EmailNotVerifiedError extends CredentialsSignin {
   code = 'EMAIL_NOT_VERIFIED';
@@ -31,9 +36,24 @@ const LOGIN_IP_LIMIT = 40;
 // Pre-computed cost-10 bcrypt hash equalizes response timing when an email is unknown or inactive (L-1)
 const DUMMY_PASSWORD_HASH = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
+const googleProvider = isGoogleAuthConfigured()
+  ? [
+      Google({
+        clientId: process.env.GOOGLE_CLIENT_ID!.trim(),
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
+        authorization: {
+          params: {
+            prompt: 'select_account',
+          },
+        },
+      }),
+    ]
+  : [];
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   providers: [
+    ...googleProvider,
     Credentials({
       name: 'credentials',
       credentials: {
@@ -147,4 +167,94 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
   ],
+  callbacks: {
+    ...authConfig.callbacks,
+    async signIn({ user, account, profile }) {
+      if (account?.provider !== 'google') {
+        return true;
+      }
+      const googleProfile = profile as {
+        email?: string;
+        email_verified?: boolean;
+        name?: string;
+      } | null;
+      const result = await authenticateOrProvisionGoogleUser({
+        email: googleProfile?.email ?? user.email ?? '',
+        emailVerified: googleProfile?.email_verified === true,
+        name: googleProfile?.name ?? user.name ?? null,
+      });
+
+      if (!result.ok) {
+        if (result.errorCode === 'StoreSuspended') {
+          return '/login?reason=store_suspended';
+        }
+        return `/login?error=${encodeURIComponent(result.errorCode)}`;
+      }
+
+      user.id = result.user.id;
+      user.name = result.user.name;
+      user.email = result.user.email;
+      user.role = result.user.role;
+      user.sessionVersion = result.user.sessionVersion;
+      user.isPlatformAdmin = result.user.isPlatformAdmin;
+      user.activeStoreId = result.user.activeStoreId;
+      return true;
+    },
+    async jwt(params) {
+      const { token, user, account, profile } = params;
+      if (account?.provider === 'google') {
+        const typedUser = user as
+          | {
+              id?: string;
+              role?: string;
+              sessionVersion?: number;
+              isPlatformAdmin?: boolean;
+              activeStoreId?: string | null;
+              email?: string | null;
+            }
+          | undefined;
+        if (
+          typedUser?.id &&
+          typedUser.role &&
+          typeof typedUser.sessionVersion === 'number'
+        ) {
+          token.id = typedUser.id;
+          token.role = typedUser.role;
+          token.sessionVersion = typedUser.sessionVersion;
+          token.isPlatformAdmin = Boolean(typedUser.isPlatformAdmin);
+          token.activeStoreId = typedUser.activeStoreId ?? null;
+          return token;
+        }
+        // Defensive read-only fallback if NextAuth cloned `user` between signIn and jwt callbacks
+        const fallbackEmail = normalizeRateLimitPart(
+          (profile as { email?: string } | null)?.email ?? typedUser?.email ?? ''
+        );
+        if (fallbackEmail) {
+          const dbUser = await prisma.user.findUnique({
+            where: { email: fallbackEmail },
+            include: {
+              storeMemberships: {
+                where: { isActive: true, store: { isActive: true } },
+                orderBy: [{ isOwner: 'desc' }, { joinedAt: 'asc' }],
+                select: { storeId: true },
+              },
+            },
+          });
+          if (dbUser && dbUser.isActive && !dbUser.isPlatformAdmin) {
+            const storeId =
+              dbUser.storeMemberships.find((m) => m.storeId === dbUser.defaultStoreId)?.storeId ??
+              dbUser.storeMemberships[0]?.storeId ??
+              null;
+            token.id = dbUser.id;
+            token.role = dbUser.role;
+            token.sessionVersion = dbUser.sessionVersion;
+            token.isPlatformAdmin = false;
+            token.activeStoreId = storeId;
+            return token;
+          }
+        }
+      }
+      return authConfig.callbacks!.jwt!(params);
+    },
+  },
 });
