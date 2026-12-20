@@ -41,6 +41,7 @@ import {
   submitSubscriptionRequestSchema,
   updatePlanConfigSchema,
   updatePlatformConfigSchema,
+  updateUserSchema,
 } from '@/lib/validations';
 import { calculateSinglePromotionDiscount } from '@/lib/promotionEngine';
 import {
@@ -893,5 +894,42 @@ describe('Audit v4 Lifecycle, Trial Sync, Promo Scaling & Password Hardening Inv
       },
     });
     assert.equal(canManageCustomerCredit(promotedCashier, false, 'CASHIER'), true);
+  });
+
+  it('enforces Audit v6 extendCredit capability defaults, legacy normalization & currentPassword schema (B-1, S-2)', () => {
+    assert.equal(OWNER_PERMISSIONS.capabilities.extendCredit, true);
+    assert.equal(MANAGER_PERMISSIONS.capabilities.extendCredit, true);
+    assert.equal(CASHIER_PERMISSIONS.capabilities.extendCredit, false);
+    assert.equal(EMPTY_PERMISSIONS.capabilities.extendCredit, false);
+
+    // Legacy stored roles without explicit extendCredit derive it from customers.edit
+    const legacyRoleWithCustomersEdit = normalizeRolePermissions({
+      modules: { customers: { view: true, edit: true, delete: false } },
+      capabilities: {
+        viewCostAndProfit: false,
+        posPriceOverride: false,
+        processRefundVoid: false,
+        exportData: false,
+      },
+    });
+    assert.equal(legacyRoleWithCustomersEdit.capabilities.extendCredit, true);
+
+    // Explicit extendCredit=false is respected even when customers.edit=true
+    const explicitDenied = normalizeRolePermissions({
+      modules: { customers: { view: true, edit: true, delete: false } },
+      capabilities: {
+        extendCredit: false,
+      },
+    });
+    assert.equal(explicitDenied.capabilities.extendCredit, false);
+
+    // Self-service user update schema accepts optional currentPassword for email/password change re-auth
+    assert.equal(
+      updateUserSchema.safeParse({
+        currentPassword: 'OldPassword1',
+        password: 'NewPassword2',
+      }).success,
+      true
+    );
   });
 });

@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission, handleApiError } from '@/lib/apiAuth';
+import { hasCapability } from '@/lib/permissions';
 import { listAuditLogs } from '@/services/auditService';
 
 export async function GET(request: NextRequest) {
   try {
     const user = await requirePermission('auditLogs', 'view');
     const { searchParams } = request.nextUrl;
+    const canViewCost = hasCapability(
+      user.store.permissions,
+      'viewCostAndProfit',
+      user.store.isOwner
+    );
 
     const result = await listAuditLogs({
       storeId: user.storeId,
@@ -18,6 +24,7 @@ export async function GET(request: NextRequest) {
       page: parseInt(searchParams.get('page') || '1', 10) || 1,
       limit: parseInt(searchParams.get('limit') || '50', 10) || 50,
       viewerIsPlatformAdmin: user.isPlatformAdmin,
+      viewerCanViewCost: canViewCost,
     });
 
     return NextResponse.json(result, {

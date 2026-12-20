@@ -85,6 +85,13 @@ export function ReportsPnlOverview({
                     {t('Incl. Tax', 'အခွန်ပါဝင်')}: {formatCurrency(data.summary.totalTax ?? 0)}
                   </div>
                 )}
+                {(data.summary.crossPeriodRefundCount ?? 0) > 0 && (
+                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--danger)', marginTop: 2 }}>
+                    {t('Prior-Period Refunds', 'ယခင်ကာလ ပြန်အမ်းငွေ')}: −
+                    {formatCurrency(data.summary.crossPeriodRefundAmount ?? 0)} (
+                    {data.summary.crossPeriodRefundCount})
+                  </div>
+                )}
               </div>
             </div>
             {canViewCostAndProfit && (

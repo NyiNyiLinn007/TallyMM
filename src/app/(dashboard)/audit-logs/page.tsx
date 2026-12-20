@@ -27,8 +27,20 @@ export default async function AuditLogsPage() {
     );
   }
 
+  const canViewCost = hasCapability(
+    session.user.store.permissions,
+    'viewCostAndProfit',
+    session.user.store.isOwner
+  );
+
   const [initialData, members] = await Promise.all([
-    listAuditLogs({ storeId, page: 1, limit: 50 }),
+    listAuditLogs({
+      storeId,
+      page: 1,
+      limit: 50,
+      viewerIsPlatformAdmin: session.user.isPlatformAdmin,
+      viewerCanViewCost: canViewCost,
+    }),
     prisma.storeMember.findMany({
       where: { storeId },
       select: {

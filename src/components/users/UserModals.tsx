@@ -25,6 +25,7 @@ export interface UserFormData {
   name: string;
   email: string;
   password: string;
+  currentPassword: string;
   role: string;
   storeRoleId: string;
   phone: string;
@@ -35,6 +36,7 @@ export const emptyUserForm: UserFormData = {
   name: '',
   email: '',
   password: '',
+  currentPassword: '',
   role: 'CASHIER',
   storeRoleId: '',
   phone: '',
@@ -45,6 +47,7 @@ interface UserFormModalProps {
   isOpen: boolean;
   editingUser: UserRecord | null;
   isEditingSelf: boolean;
+  canDeleteUsers?: boolean;
   form: UserFormData;
   formErrors: Record<string, string>;
   quotaError?: string | null;
@@ -59,6 +62,7 @@ export function UserFormModal({
   isOpen,
   editingUser,
   isEditingSelf,
+  canDeleteUsers = true,
   form,
   formErrors,
   quotaError,
@@ -71,6 +75,12 @@ export function UserFormModal({
   const { t } = useI18n();
 
   if (!isOpen) return null;
+
+  const needsCurrentPassword =
+    isEditingSelf &&
+    editingUser !== null &&
+    (form.email.trim().toLowerCase() !== editingUser.email.toLowerCase() ||
+      form.password.length > 0);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -169,6 +179,28 @@ export function UserFormModal({
               </span>
             )}
           </div>
+          {needsCurrentPassword && (
+            <div className="input-group">
+              <label className="input-label">
+                {t('Current Password', 'လက်ရှိ စကားဝှက်')} *
+              </label>
+              <input
+                type="password"
+                className={`input ${formErrors.currentPassword ? 'input-error' : ''}`}
+                value={form.currentPassword}
+                onChange={(e) => onChange('currentPassword', e.target.value)}
+                placeholder={t(
+                  'Enter current password to confirm email/password change',
+                  'အီးမေးလ် သို့မဟုတ် စကားဝှက်ပြောင်းရန် လက်ရှိစကားဝှက်ထည့်ပါ'
+                )}
+              />
+              {formErrors.currentPassword && (
+                <span style={{ color: 'var(--danger)', fontSize: 'var(--text-xs)' }}>
+                  {formErrors.currentPassword}
+                </span>
+              )}
+            </div>
+          )}
           <div className="input-group">
             <label className="input-label">{t('Store Role', 'ဆိုင်ရာထူး')}</label>
             <select
@@ -195,7 +227,7 @@ export function UserFormModal({
               placeholder="09-xxxxxxxxx"
             />
           </div>
-          {editingUser && !isEditingSelf && (
+          {editingUser && !isEditingSelf && (canDeleteUsers || !editingUser.isActive) && (
             <div className="input-group">
               <label
                 style={{

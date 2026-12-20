@@ -120,7 +120,7 @@ export function QuotationCreateModal({
         return {
           productId: r.productId,
           quantity: parseFloat(r.quantity) || 1,
-          unitName: unit ? unit.unitName : product?.unit || null,
+          unitName: unit ? unit.unitName : null,
           unitFactor: unit ? unit.conversionFactor : 1,
           unitPrice: parseFloat(r.unitPrice) || 0,
           discount: parseFloat(r.discount) || 0,

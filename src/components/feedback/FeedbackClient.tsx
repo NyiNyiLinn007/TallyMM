@@ -46,6 +46,33 @@ export function FeedbackClient({
   const [screenshot, setScreenshot] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
+  const [loadingImgId, setLoadingImgId] = useState<string | null>(null);
+  const [imgCache, setImgCache] = useState<Record<string, string>>({});
+
+  async function handleViewScreenshot(item: StoreFeedbackDTO) {
+    const existing = item.screenshot || imgCache[item.id];
+    if (existing) {
+      setPreviewImage({ src: existing, title: item.subject });
+      return;
+    }
+    setLoadingImgId(item.id);
+    try {
+      const res = await fetch(`/api/feedback/${encodeURIComponent(item.id)}/screenshot`, {
+        cache: 'no-store',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.screenshot) {
+        addToast(json.error || t('Failed to load screenshot', 'ပုံဖတ်မရပါ'), 'error');
+        return;
+      }
+      setImgCache((prev) => ({ ...prev, [item.id]: json.screenshot }));
+      setPreviewImage({ src: json.screenshot, title: item.subject });
+    } catch {
+      addToast(t('Network error loading screenshot', 'ကွန်ရက်ချို့ယွင်းမှု ဖြစ်ပွားပါသည်'), 'error');
+    } finally {
+      setLoadingImgId(null);
+    }
+  }
 
   async function handleScreenshot(file?: File) {
     if (!file) return;
@@ -349,15 +376,19 @@ export function FeedbackClient({
                     {item.message}
                   </p>
 
-                  {item.screenshot && (
+                  {(item.hasScreenshot || item.screenshot) && (
                     <div>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
                         style={{ padding: '2px 6px', fontSize: 11 }}
-                        onClick={() => setPreviewImage({ src: item.screenshot!, title: item.subject })}
+                        disabled={loadingImgId === item.id}
+                        onClick={() => void handleViewScreenshot(item)}
                       >
-                        <ZoomIn size={12} /> {t('View Screenshot', 'ပုံကြည့်မည်')}
+                        <ZoomIn size={12} />{' '}
+                        {loadingImgId === item.id
+                          ? t('Loading...', 'ဖွင့်နေ...')
+                          : t('View Screenshot', 'ပုံကြည့်မည်')}
                       </button>
                     </div>
                   )}

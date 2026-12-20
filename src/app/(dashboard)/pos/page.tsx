@@ -114,7 +114,10 @@ export default async function POSPage() {
       taxRate={taxRate}
       loyaltySettings={loyaltySettings}
       canUseOfflineQueue={session.user.store.planFeatures.offlineQueue}
-      canUseCreditLedger={session.user.store.planFeatures.creditLedger}
+      canUseCreditLedger={
+        session.user.store.planFeatures.creditLedger &&
+        hasCapability(session.user.store.permissions, 'extendCredit', session.user.store.isOwner)
+      }
       canUseLoyaltyPoints={session.user.store.planFeatures.loyaltyPoints}
       canUsePromotions={session.user.store.planFeatures.promotions}
       canUseQuotations={session.user.store.planFeatures.quotations}

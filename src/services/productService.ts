@@ -150,6 +150,7 @@ export async function listProducts(
     where,
     include: productDetailInclude,
     orderBy: { createdAt: 'desc' },
+    take: 2500,
   });
 
   const canViewCost = hasCapability(

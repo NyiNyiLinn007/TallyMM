@@ -108,6 +108,7 @@ export async function getPlatformOverview() {
         },
       },
       orderBy: { createdAt: 'desc' },
+      take: 5000,
     }),
     getAllPlanConfigs({ includeInactive: true, bypassCache: true }),
     getPlatformConfig({ bypassCache: true }),
@@ -1032,16 +1033,16 @@ export async function updateAdminStore(
         gracePeriodDays: platformConfig.gracePeriodDays,
         now,
       }).activeExtraBranchSlots > 0;
-    const hasActiveExtraBranches =
-      computeActiveAddonSlots({
-        effectivePlanCode: nextPlanCode,
-        extraUserSlots: 0,
-        extraUserSlotsEndsAt: null,
-        extraBranchSlots: nextExtraBranchSlots,
-        extraBranchSlotsEndsAt: nextExtraBranchSlotsEndsAt,
-        gracePeriodDays: platformConfig.gracePeriodDays,
-        now,
-      }).activeExtraBranchSlots > 0;
+    const nextActiveExtraBranchSlots = computeActiveAddonSlots({
+      effectivePlanCode: nextPlanCode,
+      extraUserSlots: 0,
+      extraUserSlotsEndsAt: null,
+      extraBranchSlots: nextExtraBranchSlots,
+      extraBranchSlotsEndsAt: nextExtraBranchSlotsEndsAt,
+      gracePeriodDays: platformConfig.gracePeriodDays,
+      now,
+    }).activeExtraBranchSlots;
+    const hasActiveExtraBranches = nextActiveExtraBranchSlots > 0;
 
     const wasMultiBranch =
       existing.planCode !== 'FREE' &&
@@ -1076,7 +1077,7 @@ export async function updateAdminStore(
         periodStart: nextPeriodStart,
         periodEnd: siblingPeriodEnd,
         trialEndsAt: nextTrialEndsAt,
-        hasActiveExtraBranches,
+        activeExtraBranchSlots: nextActiveExtraBranchSlots,
         now,
       });
     } else if (

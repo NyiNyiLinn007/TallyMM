@@ -1,9 +1,21 @@
 -- ============================================================================
--- ShwePOS SaaS Multi-Tenant Foundation Migration (Zero-Loss / Idempotent)
--- Safe to run directly in Neon PostgreSQL SQL Editor on existing production DB.
+-- Historical One-Time SaaS Multi-Tenant Foundation Migration
+-- DO NOT re-run manually on a multi-tenant production database!
+-- Re-running on a DB with >1 Store would promote all ADMIN tenant owners.
 -- ============================================================================
 
 BEGIN;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'Store'
+    ) AND (SELECT COUNT(*) FROM "Store") > 1 THEN
+        RAISE EXCEPTION 'Refusing to re-run historical single-tenant SaaS foundation migration on a multi-tenant database';
+    END IF;
+END $$;
 
 -- ----------------------------------------------------------------------------
 -- 1. Create SaaS Core Tables

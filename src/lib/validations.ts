@@ -18,11 +18,16 @@ const dateStringSchema = z.string().max(40).refine(
 
 export const SAFE_RASTER_DATA_URL_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 
+const SAFE_RELATIVE_STATIC_IMAGE_REGEX =
+  /^\/(?!\/)(?!api(?:\/|$))(?!_next(?:\/|$))(?!.*\.\.)[^?#\\]+\.(?:png|jpe?g|webp|gif|ico)$/i;
+
 export function isSafeImageUrl(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return true;
   if (SAFE_RASTER_DATA_URL_REGEX.test(trimmed)) return true;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  if (trimmed.startsWith('/')) {
+    return SAFE_RELATIVE_STATIC_IMAGE_REGEX.test(trimmed);
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'https:') return true;
@@ -276,6 +281,7 @@ export const updateUserSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   email: z.string().trim().email().max(200).optional(),
   password: strongPasswordSchema.optional(),
+  currentPassword: z.string().max(256).optional(),
   role: UserRoleEnum.optional(),
   storeRoleId: z.string().trim().min(1).max(64).optional(),
   phone: z.string().trim().max(40).optional().nullable(),

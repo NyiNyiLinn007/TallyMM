@@ -3,7 +3,14 @@ import prisma from '@/lib/prisma';
 import { ApiError, type AuthUser } from '@/lib/apiAuth';
 import { assertStoreQuota } from '@/lib/plans';
 import type { CreateUserInput, UpdateUserInput } from '@/lib/validations';
-import { deriveLegacyRole, isPermissionSubset, normalizeRolePermissions } from '@/lib/permissions';
+import {
+  deriveLegacyRole,
+  hasModulePermission,
+  isPermissionSubset,
+  normalizeRolePermissions,
+} from '@/lib/permissions';
+import { sendEmail } from '@/lib/mailer';
+import { issueVerificationOtp } from '@/services/authTokenService';
 import { logAudit } from '@/services/auditService';
 
 function mapRoleKeyFromLegacy(legacyRole: string): 'OWNER' | 'MANAGER' | 'CASHIER' {
@@ -378,6 +385,37 @@ export async function updateStoreUser(id: string, input: UpdateUserInput, operat
       if (membership.isOwner && !nextIsOwner) {
         throw new ApiError('You cannot remove your own Owner role', 400);
       }
+      // S-2: Require currentPassword verification before changing own email or password
+      const changingOwnSensitiveCreds =
+        (email !== undefined && email !== existing.email) || Boolean(preHashedPassword);
+      if (changingOwnSensitiveCreds) {
+        if (!input.currentPassword || input.currentPassword.length === 0) {
+          throw new ApiError(
+            'Current password is required to change your email or password',
+            400,
+            'CURRENT_PASSWORD_REQUIRED'
+          );
+        }
+        const currentValid = await bcrypt.compare(input.currentPassword, existing.password);
+        if (!currentValid) {
+          throw new ApiError(
+            'Current password is incorrect',
+            403,
+            'INVALID_CURRENT_PASSWORD'
+          );
+        }
+      }
+    }
+
+    // S-3: Deactivating a staff member via PUT requires users:delete permission (not just users:edit)
+    if (input.isActive === false && membership.isActive) {
+      if (!hasModulePermission(operator.store.permissions, 'users', 'delete', operator.store.isOwner)) {
+        throw new ApiError(
+          'Deactivating a staff member requires users:delete permission',
+          403,
+          'ROLE_PERMISSION_DENIED'
+        );
+      }
     }
 
     const isProtectedPlatformAdmin = existing.isPlatformAdmin && !operator.isPlatformAdmin;
@@ -429,10 +467,18 @@ export async function updateStoreUser(id: string, input: UpdateUserInput, operat
 
     const nextLegacyRole = deriveLegacyRole(targetRole.systemKey, nextIsOwner, targetPerms);
 
+    const emailChanged =
+      !hasUnrelatedStore && !isProtectedPlatformAdmin && email !== undefined && email !== existing.email;
+    const previousEmail = existing.email;
+
     const userUpdateData: Record<string, unknown> = {};
     if (!hasUnrelatedStore && !isProtectedPlatformAdmin) {
       if (input.name !== undefined) userUpdateData.name = input.name;
       if (email !== undefined) userUpdateData.email = email;
+      // S-2: Reset emailVerifiedAt whenever a user's email address changes so the new address must be verified
+      if (emailChanged) {
+        userUpdateData.emailVerifiedAt = null;
+      }
       if (input.phone !== undefined) userUpdateData.phone = input.phone || null;
       if (preHashedPassword) {
         userUpdateData.password = preHashedPassword;
@@ -568,8 +614,29 @@ export async function updateStoreUser(id: string, input: UpdateUserInput, operat
       nextLegacyRole,
       targetRole,
       selfCredentialsChanged,
+      emailChanged,
+      previousEmail,
     };
   });
+
+  // S-2: Notify previous email address & issue verification OTP to new email address (best-effort)
+  if (updated.emailChanged) {
+    void sendEmail({
+      to: updated.previousEmail,
+      subject: 'TallyMM Security Alert: Your account email was changed',
+      text: `Your TallyMM account email address was updated from ${updated.previousEmail} to ${updated.updatedUser.email}. If you did not authorize this change, contact support@tallymm.shop immediately.`,
+      html: `<p>Your TallyMM account email address was updated from <strong>${updated.previousEmail}</strong> to <strong>${updated.updatedUser.email}</strong>.</p><p>If you did not authorize this change, contact <a href="mailto:support@tallymm.shop">support@tallymm.shop</a> immediately.</p>`,
+    }).catch((err) => console.error('[UserService] Failed to notify old email:', err));
+
+    void issueVerificationOtp({
+      email: updated.updatedUser.email,
+      purpose: 'EMAIL_VERIFY',
+      recipientName: updated.updatedUser.name,
+      clientIp: 'unknown',
+      skipCooldown: true,
+      skipRateLimit: true,
+    }).catch((err) => console.error('[UserService] Failed to send OTP to new email:', err));
+  }
 
   return {
     id: updated.updatedUser.id,
@@ -586,6 +653,7 @@ export async function updateStoreUser(id: string, input: UpdateUserInput, operat
     createdAt: updated.updatedUser.createdAt,
     updatedAt: updated.updatedUser.updatedAt,
     ...(updated.selfCredentialsChanged ? { reauthRequired: true } : {}),
+    ...(updated.emailChanged ? { emailVerificationRequired: true } : {}),
   };
 }
 

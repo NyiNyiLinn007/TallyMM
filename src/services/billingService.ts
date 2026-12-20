@@ -16,6 +16,7 @@ import {
 } from '@/lib/plans';
 import { computeEffectivePlanCode } from '@/lib/permissions';
 import { getMyanmarDateCompact, parseMyanmarDateBoundary } from '@/lib/utils';
+import { consumeRateLimit } from '@/lib/rateLimit';
 import { logAudit } from '@/services/auditService';
 import {
   notifyAdminNewPaymentSlip,
@@ -161,7 +162,24 @@ export async function getStoreBillingSummary(user: AuthUser) {
       where: { storeId: user.storeId },
       orderBy: { createdAt: 'desc' },
       take: 25,
-      include: {
+      select: {
+        id: true,
+        requestType: true,
+        targetPlanCode: true,
+        billingCycle: true,
+        extraProductQty: true,
+        extraProductUnits: true,
+        extraUserQty: true,
+        extraBranchQty: true,
+        amountMmk: true,
+        paymentProvider: true,
+        transactionRef: true,
+        payerPhone: true,
+        notes: true,
+        status: true,
+        reviewNote: true,
+        reviewedAt: true,
+        createdAt: true,
         submittedBy: { select: { name: true, email: true } },
       },
     }),
@@ -171,6 +189,17 @@ export async function getStoreBillingSummary(user: AuthUser) {
       take: 30,
     }),
   ]);
+
+  const canViewBillingSecrets = user.store.isOwner || user.isPlatformAdmin;
+  const reqIds = requests.map((r) => r.id);
+  const withSlipRows =
+    canViewBillingSecrets && reqIds.length > 0
+      ? await prisma.subscriptionRequest.findMany({
+          where: { id: { in: reqIds }, slipImage: { not: '' } },
+          select: { id: true },
+        })
+      : [];
+  const hasSlipSet = new Set(withSlipRows.map((row) => row.id));
 
   return {
     store: {
@@ -221,9 +250,10 @@ export async function getStoreBillingSummary(user: AuthUser) {
       extraBranchQty: r.extraBranchQty,
       amountMmk: toNumber(r.amountMmk),
       paymentProvider: r.paymentProvider,
-      transactionRef: r.transactionRef,
-      payerPhone: r.payerPhone,
-      slipImage: r.slipImage,
+      transactionRef: canViewBillingSecrets ? r.transactionRef : '••••',
+      payerPhone: canViewBillingSecrets ? r.payerPhone : null,
+      slipImage: null,
+      hasSlipImage: canViewBillingSecrets && hasSlipSet.has(r.id),
       notes: r.notes,
       status: r.status,
       reviewNote: r.reviewNote,
@@ -254,6 +284,25 @@ export async function submitSubscriptionPaymentRequest(
   input: SubmitSubscriptionRequestInput,
   user: AuthUser
 ) {
+  // S-8: Rate limit slip submissions per store (hourly & daily) to prevent spam/storage/alert abuse
+  const [hourlyLimit, dailyLimit] = await Promise.all([
+    consumeRateLimit(`billing:slip-submit:${user.storeId}`, {
+      limit: 5,
+      windowMs: 60 * 60 * 1000,
+    }),
+    consumeRateLimit(`billing:slip-submit:daily:${user.storeId}`, {
+      limit: 12,
+      windowMs: 24 * 60 * 60 * 1000,
+    }),
+  ]);
+  if (!hourlyLimit.allowed || !dailyLimit.allowed) {
+    throw new ApiError(
+      'Too many payment slip submissions. Please wait before submitting another request.',
+      429,
+      'RATE_LIMITED'
+    );
+  }
+
   const requestType = input.requestType ?? 'PLAN_UPGRADE';
   const extraProductQty = Math.max(0, Math.floor(input.extraProductQty ?? 0));
   const extraUserQty = Math.max(0, Math.floor(input.extraUserQty ?? 0));
@@ -265,6 +314,7 @@ export async function submitSubscriptionPaymentRequest(
   let targetPlan: {
     code: string;
     isActive: boolean;
+    isPublic: boolean;
     sortOrder: number;
     monthlyPriceMmk: Prisma.Decimal;
     yearlyPriceMmk: Prisma.Decimal;
@@ -281,13 +331,14 @@ export async function submitSubscriptionPaymentRequest(
       select: {
         code: true,
         isActive: true,
+        isPublic: true,
         sortOrder: true,
         monthlyPriceMmk: true,
         yearlyPriceMmk: true,
       },
     });
 
-    if (!targetPlan || !targetPlan.isActive) {
+    if (!targetPlan || !targetPlan.isActive || !targetPlan.isPublic) {
       throw new ApiError(`Plan '${resolvedTargetPlanCode}' is not available`, 400);
     }
   } else if (extraProductQty + extraUserQty + extraBranchQty < 1) {
@@ -395,6 +446,9 @@ export async function submitSubscriptionPaymentRequest(
           now,
         });
       }
+
+      // C-6 defense-in-depth: serialize concurrent duplicate (provider, transactionRef) inserts via PG advisory lock
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`slip:${input.paymentProvider}:${normalizedRef}`}))`;
 
       const duplicateRef = await tx.subscriptionRequest.findFirst({
         where: {
@@ -537,6 +591,19 @@ export async function submitSubscriptionPaymentRequest(
 }
 
 export async function cancelSubscriptionPaymentRequest(requestId: string, user: AuthUser) {
+  // S-8: Rate limit cancellations per store to prevent submit/cancel loop spam
+  const cancelLimit = await consumeRateLimit(`billing:slip-cancel:${user.storeId}`, {
+    limit: 10,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!cancelLimit.allowed) {
+    throw new ApiError(
+      'Too many payment cancellation requests. Please try again later.',
+      429,
+      'RATE_LIMITED'
+    );
+  }
+
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "SubscriptionRequest" WHERE "id" = ${requestId} FOR UPDATE`;
     const req = await tx.subscriptionRequest.findUnique({
@@ -564,6 +631,7 @@ export async function cancelSubscriptionPaymentRequest(requestId: string, user: 
       where: { id: req.id },
       data: {
         status: 'CANCELLED',
+        slipImage: '',
         reviewNote: 'Cancelled by store owner',
         reviewedAt: new Date(),
       },
@@ -592,6 +660,18 @@ export async function cancelSubscriptionPaymentRequest(requestId: string, user: 
 }
 
 export async function redeemVoucherForStore(codeInput: string, user: AuthUser) {
+  const voucherLimit = await consumeRateLimit(`billing:voucher:${user.storeId}`, {
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!voucherLimit.allowed) {
+    throw new ApiError(
+      'Too many voucher attempts. Please wait a few minutes and try again.',
+      429,
+      'RATE_LIMITED'
+    );
+  }
+
   const normalizedCode = codeInput.trim().toUpperCase();
   const now = new Date();
 
@@ -704,16 +784,15 @@ export async function redeemVoucherForStore(codeInput: string, user: AuthUser) {
       },
     });
 
-    const hasActiveExtraBranches =
-      computeActiveAddonSlots({
-        effectivePlanCode: voucher.planCode,
-        extraUserSlots: 0,
-        extraUserSlotsEndsAt: null,
-        extraBranchSlots: store.extraBranchSlots,
-        extraBranchSlotsEndsAt: store.extraBranchSlotsEndsAt,
-        gracePeriodDays: platform.gracePeriodDays,
-        now,
-      }).activeExtraBranchSlots > 0;
+    const activeExtraBranchSlots = computeActiveAddonSlots({
+      effectivePlanCode: voucher.planCode,
+      extraUserSlots: 0,
+      extraUserSlotsEndsAt: null,
+      extraBranchSlots: store.extraBranchSlots,
+      extraBranchSlotsEndsAt: store.extraBranchSlotsEndsAt,
+      gracePeriodDays: platform.gracePeriodDays,
+      now,
+    }).activeExtraBranchSlots;
     const siblingPeriodEnd = capBranchInheritedPeriodEnd({
       planPeriodEnd: periodEnd,
       planMaxStores: targetPlan.maxStores,
@@ -729,7 +808,7 @@ export async function redeemVoucherForStore(codeInput: string, user: AuthUser) {
       periodStart,
       periodEnd: siblingPeriodEnd,
       trialEndsAt: null,
-      hasActiveExtraBranches,
+      activeExtraBranchSlots,
       now,
     });
 
@@ -804,7 +883,25 @@ export async function listAdminSubscriptionRequests(params: {
     skip: (safePage - 1) * limit,
     take: limit,
     orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
-    include: {
+    select: {
+      id: true,
+      storeId: true,
+      requestType: true,
+      targetPlanCode: true,
+      billingCycle: true,
+      extraProductQty: true,
+      extraProductUnits: true,
+      extraUserQty: true,
+      extraBranchQty: true,
+      amountMmk: true,
+      paymentProvider: true,
+      transactionRef: true,
+      payerPhone: true,
+      notes: true,
+      status: true,
+      reviewNote: true,
+      reviewedAt: true,
+      createdAt: true,
       store: {
         select: {
           id: true,
@@ -821,6 +918,16 @@ export async function listAdminSubscriptionRequests(params: {
       reviewedBy: { select: { id: true, name: true, email: true } },
     },
   });
+
+  const itemIds = items.map((r) => r.id);
+  const withSlipRows =
+    itemIds.length > 0
+      ? await prisma.subscriptionRequest.findMany({
+          where: { id: { in: itemIds }, slipImage: { not: '' } },
+          select: { id: true },
+        })
+      : [];
+  const hasSlipSet = new Set(withSlipRows.map((row) => row.id));
 
   return {
     pendingCount,
@@ -844,7 +951,8 @@ export async function listAdminSubscriptionRequests(params: {
       paymentProvider: r.paymentProvider,
       transactionRef: r.transactionRef,
       payerPhone: r.payerPhone,
-      slipImage: r.slipImage,
+      slipImage: null,
+      hasSlipImage: hasSlipSet.has(r.id),
       notes: r.notes,
       status: r.status,
       reviewNote: r.reviewNote,
@@ -860,6 +968,38 @@ export async function listAdminSubscriptionRequests(params: {
       totalPages,
     },
   };
+}
+
+/** Lazy on-demand slip image fetch for store owners (C-4). */
+export async function getStoreSubscriptionRequestSlipImage(
+  requestId: string,
+  user: AuthUser
+): Promise<{ id: string; slipImage: string }> {
+  if (!user.store.isOwner && !user.isPlatformAdmin) {
+    throw new ApiError('Only store owners can view billing payment slips', 403, 'OWNER_ONLY');
+  }
+  const req = await prisma.subscriptionRequest.findFirst({
+    where: { id: requestId, storeId: user.storeId },
+    select: { id: true, slipImage: true },
+  });
+  if (!req || !req.slipImage) {
+    throw new ApiError('Payment slip image not found', 404);
+  }
+  return { id: req.id, slipImage: req.slipImage };
+}
+
+/** Lazy on-demand slip image fetch for Platform Super Admin (C-4). */
+export async function getAdminSubscriptionRequestSlipImage(
+  requestId: string
+): Promise<{ id: string; slipImage: string }> {
+  const req = await prisma.subscriptionRequest.findUnique({
+    where: { id: requestId },
+    select: { id: true, slipImage: true },
+  });
+  if (!req || !req.slipImage) {
+    throw new ApiError('Payment slip image not found', 404);
+  }
+  return { id: req.id, slipImage: req.slipImage };
 }
 
 export async function reviewSubscriptionRequestAsAdmin(
@@ -1069,18 +1209,17 @@ export async function reviewSubscriptionRequestAsAdmin(
         },
       });
 
-      const hasActiveExtraBranches =
-        computeActiveAddonSlots({
-          effectivePlanCode,
-          extraUserSlots: 0,
-          extraUserSlotsEndsAt: null,
-          extraBranchSlots: nextBranches.slots,
-          extraBranchSlotsEndsAt: nextBranches.endsAt,
-          gracePeriodDays: platform.gracePeriodDays,
-          now,
-        }).activeExtraBranchSlots > 0;
+      const activeExtraBranchSlots = computeActiveAddonSlots({
+        effectivePlanCode,
+        extraUserSlots: 0,
+        extraUserSlotsEndsAt: null,
+        extraBranchSlots: nextBranches.slots,
+        extraBranchSlotsEndsAt: nextBranches.endsAt,
+        gracePeriodDays: platform.gracePeriodDays,
+        now,
+      }).activeExtraBranchSlots;
 
-      if (req.extraBranchQty > 0 && hasActiveExtraBranches) {
+      if (req.extraBranchQty > 0 && activeExtraBranchSlots > 0) {
         const siblingPeriodEnd = capBranchInheritedPeriodEnd({
           planPeriodEnd: lockedStore.currentPeriodEnd,
           planMaxStores: lockedStore.plan.maxStores,
@@ -1095,7 +1234,7 @@ export async function reviewSubscriptionRequestAsAdmin(
           periodStart: lockedStore.currentPeriodStart ?? now,
           periodEnd: siblingPeriodEnd,
           trialEndsAt: null,
-          hasActiveExtraBranches: true,
+          activeExtraBranchSlots,
           now,
         });
       }
@@ -1251,16 +1390,15 @@ export async function reviewSubscriptionRequestAsAdmin(
       },
     });
 
-    const hasActiveExtraBranches =
-      computeActiveAddonSlots({
-        effectivePlanCode: req.targetPlanCode,
-        extraUserSlots: 0,
-        extraUserSlotsEndsAt: null,
-        extraBranchSlots: nextBranches.slots,
-        extraBranchSlotsEndsAt: nextBranches.endsAt,
-        gracePeriodDays: platform.gracePeriodDays,
-        now,
-      }).activeExtraBranchSlots > 0;
+    const activeExtraBranchSlots = computeActiveAddonSlots({
+      effectivePlanCode: req.targetPlanCode,
+      extraUserSlots: 0,
+      extraUserSlotsEndsAt: null,
+      extraBranchSlots: nextBranches.slots,
+      extraBranchSlotsEndsAt: nextBranches.endsAt,
+      gracePeriodDays: platform.gracePeriodDays,
+      now,
+    }).activeExtraBranchSlots;
     const siblingPeriodEnd = capBranchInheritedPeriodEnd({
       planPeriodEnd: periodEnd,
       planMaxStores: targetPlan.maxStores,
@@ -1276,7 +1414,7 @@ export async function reviewSubscriptionRequestAsAdmin(
       periodStart,
       periodEnd: siblingPeriodEnd,
       trialEndsAt: null,
-      hasActiveExtraBranches,
+      activeExtraBranchSlots,
       now,
     });
 

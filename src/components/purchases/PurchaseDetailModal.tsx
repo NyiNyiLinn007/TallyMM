@@ -16,6 +16,7 @@ export interface PurchaseOrderRecord {
   dueAmount: number;
   paymentMethod: string;
   status: string;
+  costReviewPending?: boolean;
   notes: string | null;
   createdAt: string | Date;
   supplier: { id: string; name: string; phone: string | null };

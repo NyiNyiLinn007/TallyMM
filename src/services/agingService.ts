@@ -143,8 +143,11 @@ export async function generateArApAgingReport(
               },
               select: { id: true, dueAmount: true, createdAt: true },
               orderBy: { createdAt: 'desc' },
+              take: 200,
             },
           },
+          orderBy: { creditBalance: 'desc' },
+          take: 1000,
         })
       : Promise.resolve([]),
     includePayables
@@ -164,8 +167,11 @@ export async function generateArApAgingReport(
               },
               select: { id: true, dueAmount: true, createdAt: true },
               orderBy: { createdAt: 'desc' },
+              take: 200,
             },
           },
+          orderBy: { creditBalance: 'desc' },
+          take: 1000,
         })
       : Promise.resolve([]),
   ]);

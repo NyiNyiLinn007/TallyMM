@@ -137,9 +137,12 @@ export async function createQuotation(input: CreateQuotationInput, user: AuthUse
         }
 
         let catalogUnitPrice = roundMmk(toNumber(product.sellingPrice));
+        const normalizedUnitName = item.unitName?.trim() || null;
         const isAltUnit =
-          Boolean(item.unitName && item.unitName.trim() !== product.unit) ||
-          requestedFactor !== 1;
+          Boolean(
+            normalizedUnitName &&
+              normalizedUnitName.toLowerCase() !== product.unit.toLowerCase()
+          ) || Math.abs(requestedFactor - 1) > 1e-6;
         if (isAltUnit) {
           const matchedUnit = product.productUnits.find(
             (u) =>
@@ -182,8 +185,8 @@ export async function createQuotation(input: CreateQuotationInput, user: AuthUse
         return {
           productId: item.productId,
           quantity: qty,
-          unitName: item.unitName?.trim() || null,
-          unitFactor: requestedFactor,
+          unitName: isAltUnit ? normalizedUnitName : null,
+          unitFactor: isAltUnit ? requestedFactor : 1,
           unitPrice: gross > 0 && qty > 0 ? submittedUnitPrice : 0,
           discount,
           total,

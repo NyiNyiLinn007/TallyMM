@@ -101,16 +101,21 @@ export async function listShifts(user: AuthUser, currentOnly: boolean) {
 }
 
 export async function openShift(input: OpenShiftInput, user: AuthUser) {
-  const existing = await prisma.shift.findFirst({
-    where: { storeId: user.storeId, userId: user.id, status: 'OPEN' },
-    select: { id: true },
-  });
-  if (existing) {
-    throw new ApiError('You already have an open cashier shift', 409);
-  }
-
   try {
     const shift = await prisma.$transaction(async (tx) => {
+      // C-6: Serialize concurrent openShift calls via PG transaction advisory lock + StoreMember row lock
+      // so one-open-shift-per-cashier holds even if partial unique index were ever missing.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`shift:${user.storeId}:${user.id}`}))`;
+      await tx.$executeRaw`SELECT 1 FROM "StoreMember" WHERE "storeId" = ${user.storeId} AND "userId" = ${user.id} FOR UPDATE`;
+
+      const existing = await tx.shift.findFirst({
+        where: { storeId: user.storeId, userId: user.id, status: 'OPEN' },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ApiError('You already have an open cashier shift', 409);
+      }
+
       const created = await tx.shift.create({
         data: {
           storeId: user.storeId,

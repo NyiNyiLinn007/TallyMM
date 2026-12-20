@@ -113,6 +113,7 @@ export function UsersClient({
       name: user.name,
       email: user.email,
       password: '',
+      currentPassword: '',
       role: user.role,
       storeRoleId: user.storeRoleId || '',
       phone: user.phone || '',
@@ -167,6 +168,18 @@ export function UsersClient({
         );
       }
     }
+    if (
+      editingUser &&
+      editingUser.id === currentUserId &&
+      (form.email.trim().toLowerCase() !== editingUser.email.toLowerCase() ||
+        form.password.length > 0) &&
+      !form.currentPassword
+    ) {
+      errors.currentPassword = t(
+        'Current password is required to change your email or password',
+        'အီးမေးလ် သို့မဟုတ် စကားဝှက်ပြောင်းရန် လက်ရှိစကားဝှက် ထည့်ရန်လိုအပ်ပါသည်'
+      );
+    }
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   }
@@ -189,6 +202,9 @@ export function UsersClient({
       }
       if (form.password) {
         payload.password = form.password;
+      }
+      if (form.currentPassword) {
+        payload.currentPassword = form.currentPassword;
       }
 
       const url = editingUser ? `/api/users/${editingUser.id}` : '/api/users';
@@ -221,7 +237,10 @@ export function UsersClient({
 
       closeModal();
       if (data.reauthRequired) {
-        await signOut({ callbackUrl: '/login?reason=session_expired' });
+        const nextUrl = data.emailVerificationRequired
+          ? `/verify-email?email=${encodeURIComponent(data.email || form.email.trim())}`
+          : '/login?reason=session_expired';
+        await signOut({ callbackUrl: nextUrl });
         return;
       }
       await fetchData();
@@ -383,6 +402,7 @@ export function UsersClient({
         isOpen={showModal}
         editingUser={editingUser}
         isEditingSelf={isEditingSelf}
+        canDeleteUsers={canDeleteUsers}
         form={form}
         formErrors={formErrors}
         quotaError={quotaError}

@@ -20,7 +20,8 @@ import {
 import { getMyanmarDateCompact } from '@/lib/utils';
 import { logAudit } from '@/services/auditService';
 
-export const MAX_MIGRATION_FILE_SIZE = 15 * 1024 * 1024;
+// Aligned strictly below Vercel Serverless 4.5 MB request payload cap (C-3)
+export const MAX_MIGRATION_FILE_SIZE = 4 * 1024 * 1024;
 
 const SHEET_MODULE_MAP: Record<MigrationSheetName, ModuleKey> = {
   Users: 'users',
@@ -287,6 +288,40 @@ export async function processMigrationImport(
           403,
           'ROLE_PERMISSION_DENIED'
         );
+      }
+      if (
+        (sheetKey === 'Quotations' || sheetKey === 'QuotationItems') &&
+        !hasCapability(operator.store.permissions, 'posPriceOverride', false)
+      ) {
+        throw new ApiError(
+          'Importing Quotations or QuotationItems requires the posPriceOverride capability.',
+          403,
+          'CAPABILITY_DENIED'
+        );
+      }
+      if (
+        sheetKey === 'Products' &&
+        !hasModulePermission(operator.store.permissions, 'inventory', 'edit', false) &&
+        sheetRows.some((r) => Number(r.stockQuantity ?? 0) > 0)
+      ) {
+        throw new ApiError(
+          'Importing Products with initial stock quantities requires inventory:edit permission.',
+          403,
+          'ROLE_PERMISSION_DENIED'
+        );
+      }
+      if (
+        (sheetKey === 'Customers' &&
+          sheetRows.some((r) => Number(r.creditBalance ?? 0) > 0)) ||
+        (sheetKey === 'Sales' && sheetRows.some((r) => Number(r.dueAmount ?? 0) > 0))
+      ) {
+        if (!hasCapability(operator.store.permissions, 'extendCredit', false)) {
+          throw new ApiError(
+            'Importing customer credit balances or credit sales requires the extendCredit capability.',
+            403,
+            'CAPABILITY_DENIED'
+          );
+        }
       }
       if (
         sheetKey === 'SaleAdjustments' &&

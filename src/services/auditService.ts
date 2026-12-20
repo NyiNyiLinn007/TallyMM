@@ -79,6 +79,7 @@ export async function logAudit(
   input: AuditLogInput,
   db: PrismaLike = prisma
 ): Promise<void> {
+  const isInsideTransaction = db !== prisma;
   try {
     await db.auditLog.create({
       data: {
@@ -92,8 +93,14 @@ export async function logAudit(
       },
     });
   } catch (err) {
-    // Audit logging should never break primary POS checkout if table is migrating
     console.error('[AuditLog] Failed to persist audit entry:', err);
+    // Inside an interactive PostgreSQL $transaction, a failed statement puts the
+    // transaction into 25P02 aborted state; swallowing the error would cause either a
+    // cryptic downstream 25P02 failure or a silent rollback on COMMIT. Always rethrow
+    // so transactional mutations remain atomic and never lose audit integrity.
+    if (isInsideTransaction) {
+      throw err;
+    }
   }
 }
 
@@ -108,6 +115,61 @@ export interface ListAuditLogsFilters {
   page?: number;
   limit?: number;
   viewerIsPlatformAdmin?: boolean;
+  viewerCanViewCost?: boolean;
+}
+
+const COST_SENSITIVE_METADATA_KEYS = new Set([
+  'oldCost',
+  'newCost',
+  'costPrice',
+  'appliedCostPrice',
+  'unitCost',
+  'belowCost',
+  'totalVarianceValue',
+  'previousProductSnapshots',
+  'previousBalance',
+  'newCreditBalance',
+]);
+
+const COST_SENSITIVE_PO_AP_ACTIONS = new Set([
+  'PURCHASE_ORDER_CREATED',
+  'PURCHASE_ORDER_CANCELLED',
+  'SUPPLIER_DEBT_REPAYMENT',
+]);
+
+function stripCostSensitiveMetadata(value: unknown, stripTotals: boolean): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripCostSensitiveMetadata(item, stripTotals));
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (COST_SENSITIVE_METADATA_KEYS.has(k)) continue;
+      if (stripTotals && (k === 'totalAmount' || k === 'paidAmount' || k === 'dueAmount')) continue;
+      out[k] = stripCostSensitiveMetadata(v, stripTotals);
+    }
+    return out;
+  }
+  return value;
+}
+
+function redactCostSensitiveSummary(action: string, summary: string): string {
+  if (action === 'PRODUCT_PRICE_CHANGE') {
+    return summary
+      .replace(/Cost:\s*[\d,.\s]+->\s*[\d,.\s]+K(?:,\s*)?/gi, 'Cost: [Restricted], ')
+      .replace(/,\s*\)/g, ')')
+      .replace(/,\s*$/g, '');
+  }
+  if (action === 'STOCKTAKE_COMPLETED') {
+    return summary.replace(/\(Net value:[^)]*\)/gi, '(Net value: [Restricted])');
+  }
+  if (action === 'PURCHASE_ORDER_CREATED' || action === 'PURCHASE_ORDER_CANCELLED') {
+    return summary.replace(/\b[\d,.]+\s*K\b/g, '[Restricted]');
+  }
+  if (action === 'SUPPLIER_DEBT_REPAYMENT') {
+    return summary.replace(/\b[\d,.]+\s*K\b/g, '[Restricted]');
+  }
+  return summary;
 }
 
 export async function listAuditLogs(filters: ListAuditLogsFilters) {
@@ -171,14 +233,25 @@ export async function listAuditLogs(filters: ListAuditLogsFilters) {
     prisma.auditLog.count({ where }),
   ]);
 
+  const canViewCost = filters.viewerCanViewCost ?? true;
+
   return {
     logs: logs.map((l) => {
       const isExternalPlatformAdmin =
         Boolean(l.user?.isPlatformAdmin) &&
         (l.user?.storeMemberships.length ?? 0) === 0 &&
         !filters.viewerIsPlatformAdmin;
+      const stripTotals = COST_SENSITIVE_PO_AP_ACTIONS.has(l.action);
+      const safeSummary = canViewCost ? l.summary : redactCostSensitiveSummary(l.action, l.summary);
+      const safeMetadata = canViewCost
+        ? l.metadata
+        : l.metadata !== null && l.metadata !== undefined
+          ? stripCostSensitiveMetadata(l.metadata, stripTotals)
+          : l.metadata;
       return {
         ...l,
+        summary: safeSummary,
+        metadata: safeMetadata,
         user: l.user
           ? {
               id: l.user.id,

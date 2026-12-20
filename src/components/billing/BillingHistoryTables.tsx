@@ -31,6 +31,34 @@ export function BillingHistoryTables({
   const { t } = useI18n();
   const { addToast } = useToast();
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [loadingSlipId, setLoadingSlipId] = useState<string | null>(null);
+  const [slipCache, setSlipCache] = useState<Record<string, string>>({});
+
+  async function handleOpenSlipPreview(r: BillingPaymentRequestItem) {
+    const title = `${r.paymentProvider} • ${r.transactionRef}`;
+    const existing = r.slipImage || slipCache[r.id];
+    if (existing) {
+      onPreviewImage({ src: existing, title });
+      return;
+    }
+    setLoadingSlipId(r.id);
+    try {
+      const res = await fetch(`/api/billing/requests/${encodeURIComponent(r.id)}/slip`, {
+        cache: 'no-store',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.slipImage) {
+        addToast(json.error || t('Failed to load payment slip image', 'Slip ပုံဖတ်မရပါ'), 'error');
+        return;
+      }
+      setSlipCache((prev) => ({ ...prev, [r.id]: json.slipImage }));
+      onPreviewImage({ src: json.slipImage, title });
+    } catch {
+      addToast(t('Network error loading payment slip', 'ကွန်ရက်ချို့ယွင်းမှု ဖြစ်ပွားပါသည်'), 'error');
+    } finally {
+      setLoadingSlipId(null);
+    }
+  }
 
   async function handleCancelRequest(req: BillingPaymentRequestItem) {
     const ok = window.confirm(
@@ -130,19 +158,16 @@ export function BillingHistoryTables({
                       <span className={`badge ${getBillingStatusBadge(r.status)}`}>{r.status}</span>
                     </td>
                     <td style={{ fontSize: 'var(--text-xs)' }}>
-                      {r.slipImage && (
+                      {(r.hasSlipImage || r.slipImage) && (
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          onClick={() =>
-                            onPreviewImage({
-                              src: r.slipImage!,
-                              title: `${r.paymentProvider} • ${r.transactionRef}`,
-                            })
-                          }
+                          disabled={loadingSlipId === r.id}
+                          onClick={() => void handleOpenSlipPreview(r)}
                           style={{ padding: '2px 6px', marginRight: 6 }}
                         >
-                          <ZoomIn size={13} /> {t('Slip', 'ပုံ')}
+                          <ZoomIn size={13} />{' '}
+                          {loadingSlipId === r.id ? t('Loading...', 'ဖွင့်နေ...') : t('Slip', 'ပုံ')}
                         </button>
                       )}
                       {canCancelPending && r.status === 'PENDING' && (

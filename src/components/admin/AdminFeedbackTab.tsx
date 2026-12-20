@@ -43,6 +43,33 @@ export function AdminFeedbackTab({ onFeedbackUpdated }: AdminFeedbackTabProps) {
   const [replyText, setReplyText] = useState('');
   const [saving, setSaving] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
+  const [loadingImgId, setLoadingImgId] = useState<string | null>(null);
+  const [imgCache, setImgCache] = useState<Record<string, string>>({});
+
+  async function handleViewScreenshot(item: AdminFeedbackDTO, title: string) {
+    const existing = item.screenshot || imgCache[item.id];
+    if (existing) {
+      setPreviewImage({ src: existing, title });
+      return;
+    }
+    setLoadingImgId(item.id);
+    try {
+      const res = await fetch(`/api/admin/feedback/${encodeURIComponent(item.id)}/screenshot`, {
+        cache: 'no-store',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.screenshot) {
+        addToast(json.error || t('Failed to load screenshot', 'ပုံဖတ်မရပါ'), 'error');
+        return;
+      }
+      setImgCache((prev) => ({ ...prev, [item.id]: json.screenshot }));
+      setPreviewImage({ src: json.screenshot, title });
+    } catch {
+      addToast(t('Network error loading screenshot', 'ကွန်ရက်ချို့ယွင်းမှု ဖြစ်ပွားပါသည်'), 'error');
+    } finally {
+      setLoadingImgId(null);
+    }
+  }
 
   const fetchFeedbacks = useCallback(async () => {
     setLoading(true);
@@ -232,14 +259,20 @@ export function AdminFeedbackTab({ onFeedbackUpdated }: AdminFeedbackTabProps) {
                         >
                           {item.message}
                         </div>
-                        {item.screenshot && (
+                        {(item.hasScreenshot || item.screenshot) && (
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
                             style={{ padding: '2px 6px', fontSize: 11, marginTop: 4 }}
-                            onClick={() => setPreviewImage({ src: item.screenshot!, title: `${item.storeName} — ${item.subject}` })}
+                            disabled={loadingImgId === item.id}
+                            onClick={() =>
+                              void handleViewScreenshot(item, `${item.storeName} — ${item.subject}`)
+                            }
                           >
-                            <ZoomIn size={12} /> {t('Screenshot', 'ပုံကြည့်')}
+                            <ZoomIn size={12} />{' '}
+                            {loadingImgId === item.id
+                              ? t('Loading...', 'ဖွင့်နေ...')
+                              : t('Screenshot', 'ပုံကြည့်')}
                           </button>
                         )}
                         {item.adminReply && (
@@ -330,14 +363,18 @@ export function AdminFeedbackTab({ onFeedbackUpdated }: AdminFeedbackTabProps) {
                   {activeItem.message}
                 </div>
 
-                {activeItem.screenshot && (
+                {(activeItem.hasScreenshot || activeItem.screenshot) && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                    onClick={() => setPreviewImage({ src: activeItem.screenshot!, title: activeItem.subject })}
+                    disabled={loadingImgId === activeItem.id}
+                    onClick={() => void handleViewScreenshot(activeItem, activeItem.subject)}
                   >
-                    <ZoomIn size={14} /> {t('Preview Attached Screenshot', 'ထည့်ထားသော Screenshot ကြည့်မည်')}
+                    <ZoomIn size={14} />{' '}
+                    {loadingImgId === activeItem.id
+                      ? t('Loading...', 'ဖွင့်နေ...')
+                      : t('Preview Attached Screenshot', 'ထည့်ထားသော Screenshot ကြည့်မည်')}
                   </button>
                 )}
 

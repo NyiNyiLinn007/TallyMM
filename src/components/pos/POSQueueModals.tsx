@@ -2,7 +2,7 @@
 
 import { useI18n } from '@/lib/i18n';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
-import { PauseCircle, PlayCircle, RefreshCw, X } from '@/components/ui/Icons';
+import { Download, PauseCircle, PlayCircle, RefreshCw, X } from '@/components/ui/Icons';
 import type { HeldBill } from '@/store/cartStore';
 import type { FailedQueuedSale, QueuedSalePayload } from '@/store/offlineQueueStore';
 
@@ -50,6 +50,21 @@ export function POSQueueModals({
   onDiscardFailedSale,
 }: POSQueueModalsProps) {
   const { t } = useI18n();
+
+  function exportFailedSalesBackup() {
+    if (failedSales.length === 0) return;
+    const blob = new Blob([JSON.stringify(failedSales, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tallymm-failed-offline-sales-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <>
@@ -271,7 +286,44 @@ export function POSQueueModals({
                   </div>
                 </div>
               ) : (
-                failedSales.map((sale) => (
+                <>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 'var(--space-xs)',
+                      padding: 'var(--space-xs) var(--space-sm)',
+                      borderRadius: 'var(--radius-sm)',
+                      background:
+                        failedSales.length >= 25 ? 'var(--warning-light)' : 'var(--bg-secondary)',
+                      border: `1px solid ${failedSales.length >= 25 ? 'var(--warning)' : 'var(--border-subtle)'}`,
+                      fontSize: 'var(--text-xs)',
+                    }}
+                  >
+                    <span>
+                      {failedSales.length >= 25
+                        ? t(
+                            'Many failed offline bills are stored locally. Export a backup and resolve them promptly.',
+                            'စက်ထဲတွင် မအောင်မြင်သော အော့ဖ်လိုင်းဘောင်ချာများ များပြားနေပါသည်။ အရန်သိမ်းပြီး အမြန်ရှင်းလင်းပါ။'
+                          )
+                        : t(
+                            'Failed offline sales are never auto-deleted. Export backup before discarding.',
+                            'မအောင်မြင်သော အော့ဖ်လိုင်းဘောင်ချာများကို အလိုအလျောက် မဖျက်ပါ။ မဖယ်ရှားမီ အရန်သိမ်းထားနိုင်သည်။'
+                          )}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={exportFailedSalesBackup}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <Download size={13} strokeWidth={1.75} />
+                      {t('Export Backup (JSON)', 'အရန်သိမ်းရန် (JSON)')}
+                    </button>
+                  </div>
+                  {failedSales.map((sale) => (
                   <div
                     key={sale.clientSaleId}
                     style={{
@@ -345,7 +397,8 @@ export function POSQueueModals({
                       </button>
                     </div>
                   </div>
-                ))
+                ))}
+                </>
               )}
             </div>
           </div>

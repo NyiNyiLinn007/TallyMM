@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { ApiError, AuthUser } from '@/lib/apiAuth';
-import { hasCapability } from '@/lib/permissions';
+import { canOverrideOtherShifts, hasCapability } from '@/lib/permissions';
 import { CreatePurchaseOrderInput } from '@/lib/validations';
 import { roundMoney, serializePrismaData, toNumber } from '@/lib/number';
 import { summarizeShiftCash } from '@/lib/shiftUtils';
@@ -170,9 +170,9 @@ export async function createPurchaseOrder(
             400
           );
         }
-        const unitCost = canViewCost
-          ? roundMoney(item.unitCost)
-          : roundMoney(toNumber(product.costPrice));
+        // B-7: Roles without viewCostAndProfit create POs in Pending Cost Review mode (0 cost, CREDIT, 0 paid)
+        // so stale/unseen costs never fabricate SupplierPayment or AP creditBalance records.
+        const unitCost = canViewCost ? roundMoney(item.unitCost) : 0;
         const lineTotal = roundMoney(unitCost * qty);
         subtotal = roundMoney(subtotal + lineTotal);
 
@@ -188,19 +188,22 @@ export async function createPurchaseOrder(
         });
       }
 
+      const costReviewPending = !canViewCost;
+      const effectivePaymentMethod = costReviewPending ? 'CREDIT' : input.paymentMethod;
       const discountAmount = canViewCost
         ? roundMoney(Math.min(input.discountAmount || 0, subtotal))
         : 0;
-      const totalAmount = roundMoney(Math.max(0, subtotal - discountAmount));
-      const paidAmount =
-        canViewCost && input.paidAmount !== undefined
+      const totalAmount = costReviewPending ? 0 : roundMoney(Math.max(0, subtotal - discountAmount));
+      const paidAmount = costReviewPending
+        ? 0
+        : input.paidAmount !== undefined
           ? roundMoney(Math.min(Math.max(0, input.paidAmount), totalAmount))
-          : input.paymentMethod === 'CREDIT'
+          : effectivePaymentMethod === 'CREDIT'
             ? 0
             : totalAmount;
-      const dueAmount = roundMoney(Math.max(0, totalAmount - paidAmount));
+      const dueAmount = costReviewPending ? 0 : roundMoney(Math.max(0, totalAmount - paidAmount));
       const upfrontPaymentMethod: 'CASH' | 'BANK_TRANSFER' | 'MOBILE_BANKING' =
-        input.paymentMethod === 'CREDIT' ? 'CASH' : input.paymentMethod;
+        effectivePaymentMethod === 'CREDIT' ? 'CASH' : effectivePaymentMethod;
 
       let deductedShiftId: string | null = null;
       if (paidAmount > 0 && upfrontPaymentMethod === 'CASH' && input.useCashDrawer) {
@@ -262,8 +265,9 @@ export async function createPurchaseOrder(
           totalAmount,
           paidAmount,
           dueAmount,
-          paymentMethod: input.paymentMethod,
+          paymentMethod: effectivePaymentMethod,
           status: 'RECEIVED',
+          costReviewPending,
           notes: input.notes?.trim() || null,
           items: {
             create: preparedItems,
@@ -393,7 +397,7 @@ export async function createPurchaseOrder(
           action: 'PURCHASE_ORDER_CREATED',
           entityType: 'PURCHASE_ORDER',
           entityId: createdPo.id,
-          summary: `Received ${poNumber} from ${supplier.name} — Total: ${totalAmount} K (Paid: ${paidAmount} K, Due: ${dueAmount} K)${deductedShiftId ? ' [Cash Drawer]' : ''}`,
+          summary: `Received ${poNumber} from ${supplier.name} — Total: ${totalAmount} K (Paid: ${paidAmount} K, Due: ${dueAmount} K)${costReviewPending ? ' [Pending Cost Review]' : ''}${deductedShiftId ? ' [Cash Drawer]' : ''}`,
           metadata: {
             poNumber,
             supplierId: supplier.id,
@@ -402,7 +406,8 @@ export async function createPurchaseOrder(
             totalAmount,
             paidAmount,
             dueAmount,
-            paymentMethod: input.paymentMethod,
+            paymentMethod: effectivePaymentMethod,
+            costReviewPending,
             useCashDrawer: Boolean(deductedShiftId),
             shiftId: deductedShiftId,
             cashDrawerMovementId,
@@ -519,7 +524,7 @@ export async function cancelPurchaseOrder(id: string, user: AuthUser) {
           await tx.$executeRaw`SELECT 1 FROM "Shift" WHERE "id" = ${linkedMovement.shiftId} AND "storeId" = ${user.storeId} FOR UPDATE`;
           const linkedShift = await tx.shift.findFirst({
             where: { id: linkedMovement.shiftId, storeId: user.storeId },
-            select: { id: true, status: true },
+            select: { id: true, status: true, userId: true },
           });
           if (linkedShift && linkedShift.status !== 'OPEN') {
             throw new ApiError(
@@ -529,6 +534,19 @@ export async function cancelPurchaseOrder(id: string, user: AuthUser) {
             );
           }
           if (linkedShift && linkedShift.status === 'OPEN') {
+            // B-5: Enforce shift ownership guard matching expenseService (canOverrideOtherShifts)
+            const canOverrideShift = canOverrideOtherShifts(
+              user.store.permissions,
+              user.store.isOwner,
+              user.store.roleSystemKey
+            );
+            if (linkedShift.userId !== user.id && !canOverrideShift) {
+              throw new ApiError(
+                'You cannot cancel a purchase order paid from another cashier shift',
+                403,
+                'ROLE_PERMISSION_DENIED'
+              );
+            }
             linkedOpenDrawerMovementId = linkedMovement.id;
           }
         }

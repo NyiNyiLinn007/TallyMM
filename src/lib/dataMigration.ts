@@ -567,6 +567,9 @@ interface ImportMaps {
   stocktakesByNumber: Map<string, string>;
   expensesById: Map<string, string>;
   shiftsById: Map<string, string>;
+  createdSaleIds: Set<string>;
+  createdPurchaseOrderIds: Set<string>;
+  createdQuotationIds: Set<string>;
 }
 
 function createImportMaps(): ImportMaps {
@@ -594,6 +597,9 @@ function createImportMaps(): ImportMaps {
     stocktakesByNumber: new Map(),
     expensesById: new Map(),
     shiftsById: new Map(),
+    createdSaleIds: new Set(),
+    createdPurchaseOrderIds: new Set(),
+    createdQuotationIds: new Set(),
   };
 }
 
@@ -1206,10 +1212,9 @@ async function importProducts(
             ...(hasColumn(row, 'barcode') && {
               barcode: boundedString(row, 'barcode', 'Products', rowNumber, 50),
             }),
-            // Preserve live cost/price/stock/threshold when omitted or blank on partial-column updates
+            // Preserve live cost/price/threshold when omitted, and NEVER overwrite live stockQuantity on existing products (H-1)
             ...(parsedCostPrice !== null && { costPrice: parsedCostPrice }),
             ...(parsedSellingPrice !== null && { sellingPrice: parsedSellingPrice }),
-            ...(parsedStockQuantity !== null && { stockQuantity: parsedStockQuantity }),
             ...(parsedLowStock !== null && { lowStockThreshold: parsedLowStock }),
             ...(parsedUnit !== undefined && { unit: parsedUnit }),
             ...(hasColumn(row, 'batchNumber') && {
@@ -1374,11 +1379,9 @@ async function importCustomers(
             ...(hasColumn(row, 'address') && {
               address: boundedString(row, 'address', 'Customers', rowNumber, 500),
             }),
-            // Preserve live customer financials & loyalty on partial-column updates
-            ...(parsedTotalPurchases !== null && { totalPurchases: parsedTotalPurchases }),
-            ...(parsedCreditBalance !== null && { creditBalance: parsedCreditBalance }),
+            // NEVER overwrite live running customer financials/credit/loyalty on re-import (H-1);
+            // only creditLimit (static policy) may be updated on existing customers.
             ...(parsedCreditLimit !== undefined && { creditLimit: parsedCreditLimit }),
-            ...(parsedLoyaltyPoints !== null && { loyaltyPoints: parsedLoyaltyPoints }),
             ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
             updatedAt: dateValue(row, 'updatedAt', 'Customers', rowNumber) ?? new Date(),
           },
@@ -1448,7 +1451,7 @@ async function importSuppliers(
             ...(hasColumn(row, 'address') && {
               address: boundedString(row, 'address', 'Suppliers', rowNumber, 500),
             }),
-            ...(parsedCreditBalance !== null && { creditBalance: parsedCreditBalance }),
+            // NEVER overwrite live Supplier creditBalance on re-import (H-1)
             ...(hasColumn(row, 'notes') && {
               notes: boundedString(row, 'notes', 'Suppliers', rowNumber, 500),
             }),
@@ -1606,13 +1609,19 @@ async function importPurchaseOrders(
       notes: boundedString(row, 'notes', 'PurchaseOrders', rowNumber, 500),
       ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
     };
-    const po = existing
-      ? await tx.purchaseOrder.update({ where: { id: existing.id }, data })
-      : await tx.purchaseOrder.create({
-          data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
-        });
-    track(maps.purchaseOrdersById, id, po.id);
-    maps.purchaseOrdersByPoNumber.set(poNumber, po.id);
+    // Immutable financial records (PurchaseOrders) are strictly insert-only on re-import (H-1)
+    let poId: string;
+    if (existing) {
+      poId = existing.id;
+    } else {
+      const po = await tx.purchaseOrder.create({
+        data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
+      });
+      poId = po.id;
+      maps.createdPurchaseOrderIds.add(po.id);
+    }
+    track(maps.purchaseOrdersById, id, poId);
+    maps.purchaseOrdersByPoNumber.set(poNumber, poId);
   }
   return rows.length;
 }
@@ -1697,7 +1706,7 @@ async function importPurchaseItems(
     });
   }
 
-  // Group by parent PO so cross-store re-imports replace existing child lines instead of duplicating them
+  // Insert-only child lines: NEVER deleteMany existing PurchaseItems on re-import (H-1 & B-9)
   const byParent = new Map<string, typeof prepared>();
   for (const entry of prepared) {
     const list = byParent.get(entry.purchaseOrderId) ?? [];
@@ -1705,24 +1714,15 @@ async function importPurchaseItems(
     byParent.set(entry.purchaseOrderId, list);
   }
   for (const [purchaseOrderId, group] of byParent.entries()) {
-    const incomingIds = group.map((g) => g.id).filter((v): v is string => Boolean(v));
-    const matchedRows =
-      incomingIds.length > 0
-        ? await tx.purchaseItem.findMany({
-            where: { id: { in: incomingIds }, purchaseOrder: { storeId } },
-            select: { id: true },
-          })
-        : [];
-    const matchedIdSet = new Set(matchedRows.map((m) => m.id));
-    if (matchedIdSet.size === 0) {
-      await tx.purchaseItem.deleteMany({ where: { purchaseOrderId } });
+    if (!maps.createdPurchaseOrderIds.has(purchaseOrderId)) {
+      const existingCount = await tx.purchaseItem.count({ where: { purchaseOrderId } });
+      if (existingCount > 0) {
+        // Existing PO already has immutable purchase lines; preserve them untouched
+        continue;
+      }
     }
     for (const entry of group) {
-      if (entry.id && matchedIdSet.has(entry.id)) {
-        await tx.purchaseItem.update({ where: { id: entry.id }, data: entry.data });
-      } else {
-        await tx.purchaseItem.create({ data: entry.data });
-      }
+      await tx.purchaseItem.create({ data: entry.data });
     }
   }
   return rows.length;
@@ -1782,9 +1782,7 @@ async function importSupplierPayments(
             select: { id: true },
           })
         : null);
-    if (existing) {
-      await tx.supplierPayment.update({ where: { id: existing.id }, data });
-    } else {
+    if (!existing) {
       await tx.supplierPayment.create({
         data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
       });
@@ -1825,13 +1823,16 @@ async function importShifts(
       notes: boundedString(row, 'notes', 'Shifts', rowNumber, 500),
     };
     const existing =
-      (id ? await tx.shift.findFirst({ where: { id, storeId }, select: { id: true } }) : null) ??
+      (id ? await tx.shift.findFirst({ where: { id, storeId }, select: { id: true, status: true } }) : null) ??
       (await tx.shift.findFirst({
         where: { storeId, userId, openedAt: data.openedAt },
-        select: { id: true },
+        select: { id: true, status: true },
       }));
     if (existing) {
-      await tx.shift.update({ where: { id: existing.id }, data });
+      // CLOSED shifts are immutable accounting records — never overwrite on re-import (H-1)
+      if (existing.status !== 'CLOSED') {
+        await tx.shift.update({ where: { id: existing.id }, data });
+      }
       track(maps.shiftsById, id, existing.id);
     } else {
       const shift = await tx.shift.create({ data: { storeId, ...data } });
@@ -1975,13 +1976,20 @@ async function importSales(
       'Sales',
       rowNumber
     );
-    const sale = existing
-      ? await tx.sale.update({ where: { id: existing.id }, data })
-      : await tx.sale.create({
-          data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
-        });
-    track(maps.salesById, id, sale.id);
-    maps.salesByInvoice.set(invoiceNumber, sale.id);
+    // Sales are immutable financial records — strictly insert-only on re-import to prevent
+    // overwriting live REFUNDED/VOIDED status back to COMPLETED and causing double refunds (H-1).
+    let saleId: string;
+    if (existing) {
+      saleId = existing.id;
+    } else {
+      const createdSale = await tx.sale.create({
+        data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
+      });
+      saleId = createdSale.id;
+      maps.createdSaleIds.add(createdSale.id);
+    }
+    track(maps.salesById, id, saleId);
+    maps.salesByInvoice.set(invoiceNumber, saleId);
   }
   return rows.length;
 }
@@ -2060,6 +2068,7 @@ async function importSaleItems(
     prepared.push({ id, saleId, data });
   }
 
+  // Insert-only SaleItems: NEVER deleteMany or overwrite refundedQuantity on existing sales (H-1 & B-9)
   const byParent = new Map<string, typeof prepared>();
   for (const entry of prepared) {
     const list = byParent.get(entry.saleId) ?? [];
@@ -2067,24 +2076,14 @@ async function importSaleItems(
     byParent.set(entry.saleId, list);
   }
   for (const [saleId, group] of byParent.entries()) {
-    const incomingIds = group.map((g) => g.id).filter((v): v is string => Boolean(v));
-    const matchedRows =
-      incomingIds.length > 0
-        ? await tx.saleItem.findMany({
-            where: { id: { in: incomingIds }, sale: { storeId } },
-            select: { id: true },
-          })
-        : [];
-    const matchedIdSet = new Set(matchedRows.map((m) => m.id));
-    if (matchedIdSet.size === 0) {
-      await tx.saleItem.deleteMany({ where: { saleId } });
+    if (!maps.createdSaleIds.has(saleId)) {
+      const existingCount = await tx.saleItem.count({ where: { saleId } });
+      if (existingCount > 0) {
+        continue;
+      }
     }
     for (const entry of group) {
-      if (entry.id && matchedIdSet.has(entry.id)) {
-        await tx.saleItem.update({ where: { id: entry.id }, data: entry.data });
-      } else {
-        await tx.saleItem.create({ data: entry.data });
-      }
+      await tx.saleItem.create({ data: entry.data });
     }
   }
   return rows.length;
@@ -2143,9 +2142,7 @@ async function importSalePayments(
             select: { id: true },
           })
         : null);
-    if (existing) {
-      await tx.salePayment.update({ where: { id: existing.id }, data });
-    } else {
+    if (!existing) {
       await tx.salePayment.create({
         data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
       });
@@ -2200,9 +2197,7 @@ async function importSaleAdjustments(
             select: { id: true },
           })
         : null);
-    if (existing) {
-      await tx.saleAdjustment.update({ where: { id: existing.id }, data });
-    } else {
+    if (!existing) {
       await tx.saleAdjustment.create({
         data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
       });
@@ -2296,9 +2291,7 @@ async function importStockMovements(
             select: { id: true },
           })
         : null);
-    if (existing) {
-      await tx.stockMovement.update({ where: { id: existing.id }, data });
-    } else {
+    if (!existing) {
       await tx.stockMovement.create({
         data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
       });
@@ -2468,9 +2461,7 @@ async function importCashDrawerMovements(
             select: { id: true },
           })
         : null);
-    if (existing) {
-      await tx.cashDrawerMovement.update({ where: { id: existing.id }, data });
-    } else {
+    if (!existing) {
       await tx.cashDrawerMovement.create({
         data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
       });
@@ -2699,11 +2690,13 @@ async function importPromotions(
     const categoryId = rawCat ? await resolveCategory(tx, rawCat, maps, storeId, 'Promotions', rowNumber) : null;
     const productId = rawProd ? await resolveProduct(tx, rawProd, maps, storeId, 'Promotions', rowNumber) : null;
     const existing =
-      (id ? await tx.promotion.findFirst({ where: { id, storeId }, select: { id: true } }) : null) ??
+      (id
+        ? await tx.promotion.findFirst({ where: { id, storeId }, select: { id: true, usedCount: true } })
+        : null) ??
       (code
         ? await tx.promotion.findUnique({
             where: { storeId_code: { storeId, code } },
-            select: { id: true },
+            select: { id: true, usedCount: true },
           })
         : null);
     const parsedCreatedAt = dateValue(row, 'createdAt', 'Promotions', rowNumber);
@@ -2751,8 +2744,23 @@ async function importPromotions(
         rowNumber
       );
     }
+    // Preserve live Promotion usedCount (H-1) and protect used promotion pricing rules from mutation (B-3)
+    const { usedCount: _ignoredUsedCount, ...updateBase } = data;
     const promo = existing
-      ? await tx.promotion.update({ where: { id: existing.id }, data })
+      ? await tx.promotion.update({
+          where: { id: existing.id },
+          data:
+            existing.usedCount > 0
+              ? {
+                  name: updateBase.name,
+                  nameMm: updateBase.nameMm,
+                  endDate: updateBase.endDate,
+                  usageLimit: updateBase.usageLimit,
+                  isActive: updateBase.isActive,
+                  updatedAt: updateBase.updatedAt,
+                }
+              : updateBase,
+        })
       : await tx.promotion.create({
           data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
         });
@@ -2779,10 +2787,12 @@ async function importQuotations(
     const rawSale = stringValue(row.convertedSaleId);
     const convertedSaleId = rawSale ? await resolveSale(tx, rawSale, maps, storeId, 'Quotations', rowNumber) : null;
     const existing =
-      (id ? await tx.quotation.findFirst({ where: { id, storeId }, select: { id: true } }) : null) ??
+      (id
+        ? await tx.quotation.findFirst({ where: { id, storeId }, select: { id: true, status: true } })
+        : null) ??
       (await tx.quotation.findUnique({
         where: { storeId_quoteNumber: { storeId, quoteNumber } },
-        select: { id: true },
+        select: { id: true, status: true },
       }));
     const parsedCreatedAt = dateValue(row, 'createdAt', 'Quotations', rowNumber);
     const data = {
@@ -2802,13 +2812,21 @@ async function importQuotations(
       ...(parsedCreatedAt ? { createdAt: parsedCreatedAt } : {}),
       updatedAt: dateValue(row, 'updatedAt', 'Quotations', rowNumber) ?? new Date(),
     };
-    const quote = existing
-      ? await tx.quotation.update({ where: { id: existing.id }, data })
-      : await tx.quotation.create({
-          data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
-        });
-    track(maps.quotationsById, id, quote.id);
-    maps.quotationsByNumber.set(quoteNumber, quote.id);
+    let quoteId: string;
+    if (existing) {
+      if (existing.status !== 'CONVERTED' && existing.status !== 'CANCELLED') {
+        await tx.quotation.update({ where: { id: existing.id }, data });
+      }
+      quoteId = existing.id;
+    } else {
+      const quote = await tx.quotation.create({
+        data: { storeId, ...data, createdAt: parsedCreatedAt ?? new Date() },
+      });
+      quoteId = quote.id;
+      maps.createdQuotationIds.add(quote.id);
+    }
+    track(maps.quotationsById, id, quoteId);
+    maps.quotationsByNumber.set(quoteNumber, quoteId);
   }
   return rows.length;
 }
@@ -2850,7 +2868,20 @@ async function importQuotationItems(
       quotationId = q.id;
     }
     const productId = await resolveProduct(tx, row.productId, maps, storeId, 'QuotationItems', rowNumber);
+    const quoteProd = await tx.product.findFirst({
+      where: { id: productId, storeId },
+      select: { unit: true },
+    });
     const quantity = positiveNumberValue(row, 'quantity', 'QuotationItems', rowNumber, true) as number;
+    const rawUnitName = boundedString(row, 'unitName', 'QuotationItems', rowNumber, 50);
+    const unitFactor = positiveNumberValue(row, 'unitFactor', 'QuotationItems', rowNumber) ?? 1;
+    const normalizedQuoteUnitName =
+      rawUnitName &&
+      Math.abs(unitFactor - 1) <= 1e-6 &&
+      quoteProd?.unit &&
+      rawUnitName.toLowerCase() === quoteProd.unit.toLowerCase()
+        ? null
+        : rawUnitName;
     const unitPrice = nonNegativeNumberValue(row, 'unitPrice', 'QuotationItems', rowNumber) ?? 0;
     const discount = nonNegativeNumberValue(row, 'discount', 'QuotationItems', rowNumber) ?? 0;
     const total =
@@ -2863,8 +2894,8 @@ async function importQuotationItems(
         quotationId,
         productId,
         quantity,
-        unitName: boundedString(row, 'unitName', 'QuotationItems', rowNumber, 50),
-        unitFactor: positiveNumberValue(row, 'unitFactor', 'QuotationItems', rowNumber) ?? 1,
+        unitName: normalizedQuoteUnitName,
+        unitFactor,
         unitPrice,
         discount,
         total,
@@ -2872,6 +2903,7 @@ async function importQuotationItems(
     });
   }
 
+  // Additive upsert only — NEVER deleteMany existing QuotationItems (B-9)
   const byParent = new Map<string, typeof prepared>();
   for (const entry of prepared) {
     const list = byParent.get(entry.quotationId) ?? [];
@@ -2879,6 +2911,13 @@ async function importQuotationItems(
     byParent.set(entry.quotationId, list);
   }
   for (const [quotationId, group] of byParent.entries()) {
+    const parentQuote = await tx.quotation.findFirst({
+      where: { id: quotationId, storeId },
+      select: { status: true },
+    });
+    if (parentQuote?.status === 'CONVERTED' || parentQuote?.status === 'CANCELLED') {
+      continue;
+    }
     const incomingIds = group.map((g) => g.id).filter((v): v is string => Boolean(v));
     const matchedRows =
       incomingIds.length > 0
@@ -2888,13 +2927,13 @@ async function importQuotationItems(
           })
         : [];
     const matchedIdSet = new Set(matchedRows.map((m) => m.id));
-    if (matchedIdSet.size === 0) {
-      await tx.quotationItem.deleteMany({ where: { quotationId } });
-    }
+    const existingItemCount = maps.createdQuotationIds.has(quotationId)
+      ? 0
+      : await tx.quotationItem.count({ where: { quotationId } });
     for (const entry of group) {
       if (entry.id && matchedIdSet.has(entry.id)) {
         await tx.quotationItem.update({ where: { id: entry.id }, data: entry.data });
-      } else {
+      } else if (maps.createdQuotationIds.has(quotationId) || existingItemCount === 0) {
         await tx.quotationItem.create({ data: entry.data });
       }
     }
@@ -3144,46 +3183,6 @@ export async function importDataMigration(
     if (rows.Users) summary.Users = await importUsers(tx, rows.Users, maps, storeId);
     if (rows.Categories) summary.Categories = await importCategories(tx, rows.Categories, maps, storeId);
     if (rows.Products) summary.Products = await importProducts(tx, rows.Products, maps, storeId);
-
-    // Enforce Store Plan Quotas atomically inside transaction so Excel import cannot bypass maxUsers / maxProducts (H-14)
-    let lockedStore = false;
-    const ensureStoreLocked = async () => {
-      if (!lockedStore) {
-        await tx.$executeRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
-        lockedStore = true;
-      }
-    };
-
-    if (options?.planQuotas) {
-      const { maxUsers, maxProducts } = options.planQuotas;
-      if ((rows.Users && maxUsers > 0) || (rows.Products && maxProducts > 0)) {
-        await ensureStoreLocked();
-      }
-      if (rows.Users && maxUsers > 0) {
-        const activeUsers = await tx.storeMember.count({
-          where: { storeId, isActive: true, user: { isActive: true } },
-        });
-        if (activeUsers > maxUsers) {
-          throw new DataMigrationError(
-            `Import exceeds your plan limit of ${maxUsers} active staff member(s) (would result in ${activeUsers}). Upgrade your plan or reduce active rows in Users sheet.`,
-            [],
-            403
-          );
-        }
-      }
-      if (rows.Products && maxProducts > 0) {
-        const activeProducts = await tx.product.count({
-          where: { storeId, isActive: true },
-        });
-        if (activeProducts > maxProducts) {
-          throw new DataMigrationError(
-            `Import exceeds your plan limit of ${maxProducts} active product(s) (would result in ${activeProducts}). Upgrade your plan or reduce active rows in Products sheet.`,
-            [],
-            403
-          );
-        }
-      }
-    }
     if (rows.ProductUnits) {
       summary.ProductUnits = await importProductUnits(tx, rows.ProductUnits, maps, storeId);
     }
@@ -3241,25 +3240,6 @@ export async function importDataMigration(
     if (rows.Promotions) summary.Promotions = await importPromotions(tx, rows.Promotions, maps, storeId);
     if (rows.Sales) {
       summary.Sales = await importSales(tx, rows.Sales, maps, storeId);
-      const maxMonthlySales = options?.planQuotas?.maxMonthlySales;
-      if (maxMonthlySales && maxMonthlySales > 0) {
-        await ensureStoreLocked();
-        const { start, end } = getMyanmarCurrentMonthRange();
-        const monthlySales = await tx.sale.count({
-          where: {
-            storeId,
-            status: { not: 'VOIDED' },
-            createdAt: { gte: start, lte: end },
-          },
-        });
-        if (monthlySales > maxMonthlySales) {
-          throw new DataMigrationError(
-            `Import exceeds your plan limit of ${maxMonthlySales} monthly sales bill(s) for the current month (would result in ${monthlySales}). Upgrade your plan or reduce current-month rows in Sales sheet.`,
-            [],
-            403
-          );
-        }
-      }
     }
     if (rows.SaleItems) summary.SaleItems = await importSaleItems(tx, rows.SaleItems, maps, storeId);
     if (rows.SalePayments) {
@@ -3297,8 +3277,64 @@ export async function importDataMigration(
     // Always sync InvoiceCounter sequences to at least the highest imported INV/PO/ST/QT numbers (C-2)
     await syncSequenceCountersFromImportedDocs(tx, storeId, rows);
 
+    // Acquire Store FOR UPDATE lock ONLY at the very end right before commit (C-3)
+    // so live POS checkouts are never blocked during multi-sheet Excel parsing/upserts.
+    if (options?.planQuotas) {
+      const { maxUsers, maxProducts, maxMonthlySales } = options.planQuotas;
+      const needsUsersQuota = Boolean(rows.Users && maxUsers > 0);
+      const needsProductsQuota = Boolean(rows.Products && maxProducts > 0);
+      const needsSalesQuota = Boolean(
+        rows.Sales && typeof maxMonthlySales === 'number' && maxMonthlySales > 0
+      );
+      if (needsUsersQuota || needsProductsQuota || needsSalesQuota) {
+        await tx.$executeRaw`SELECT 1 FROM "Store" WHERE "id" = ${storeId} FOR UPDATE`;
+      }
+      if (needsUsersQuota) {
+        const activeUsers = await tx.storeMember.count({
+          where: { storeId, isActive: true, user: { isActive: true } },
+        });
+        if (activeUsers > maxUsers) {
+          throw new DataMigrationError(
+            `Import exceeds your plan limit of ${maxUsers} active staff member(s) (would result in ${activeUsers}). Upgrade your plan or reduce active rows in Users sheet.`,
+            [],
+            403
+          );
+        }
+      }
+      if (needsProductsQuota) {
+        const activeProducts = await tx.product.count({
+          where: { storeId, isActive: true },
+        });
+        if (activeProducts > maxProducts) {
+          throw new DataMigrationError(
+            `Import exceeds your plan limit of ${maxProducts} active product(s) (would result in ${activeProducts}). Upgrade your plan or reduce active rows in Products sheet.`,
+            [],
+            403
+          );
+        }
+      }
+      if (needsSalesQuota && typeof maxMonthlySales === 'number') {
+        const { start, end } = getMyanmarCurrentMonthRange();
+        const monthlySales = await tx.sale.count({
+          where: {
+            storeId,
+            status: { not: 'VOIDED' },
+            createdAt: { gte: start, lte: end },
+          },
+        });
+        if (monthlySales > maxMonthlySales) {
+          throw new DataMigrationError(
+            `Import exceeds your plan limit of ${maxMonthlySales} monthly sales bill(s) for the current month (would result in ${monthlySales}). Upgrade your plan or reduce current-month rows in Sales sheet.`,
+            [],
+            403
+          );
+        }
+      }
+    }
+
     return summary;
   };
 
-  return prisma.$transaction(run, { maxWait: 10_000, timeout: 120_000 });
+  // Transaction timeout (50s) strictly below route maxDuration (60s) so locks always release before serverless kill (C-3)
+  return prisma.$transaction(run, { maxWait: 10_000, timeout: 50_000 });
 }

@@ -361,6 +361,9 @@ export async function syncMultiBranchSiblingStores(
     periodStart: Date | null;
     periodEnd: Date | null;
     trialEndsAt: Date | null;
+    /** Exact count of active extra-branch add-on slots purchased on the source store (B-8). */
+    activeExtraBranchSlots?: number;
+    /** @deprecated Legacy boolean flag; if activeExtraBranchSlots is omitted, treats true as 1 slot. */
     hasActiveExtraBranches?: boolean;
     now: Date;
   }
@@ -374,14 +377,25 @@ export async function syncMultiBranchSiblingStores(
     periodStart,
     periodEnd,
     trialEndsAt,
+    activeExtraBranchSlots,
     hasActiveExtraBranches = false,
     now,
   } = params;
 
-  if (
-    targetPlanCode === 'FREE' ||
-    !(isUnlimitedQuota(targetPlanMaxStores) || targetPlanMaxStores > 1 || hasActiveExtraBranches)
-  ) {
+  const extraSlots =
+    activeExtraBranchSlots !== undefined
+      ? Math.max(0, Math.floor(activeExtraBranchSlots))
+      : hasActiveExtraBranches
+        ? 1
+        : 0;
+
+  // B-8: Cap synced sibling branches strictly to purchased branch entitlement count
+  // (source store occupies 1 slot; remaining slots = maxStores - 1 + activeExtraBranchSlots).
+  const allowedSiblingCount = isUnlimitedQuota(targetPlanMaxStores)
+    ? Number.POSITIVE_INFINITY
+    : Math.max(0, Math.max(1, targetPlanMaxStores) - 1 + extraSlots);
+
+  if (targetPlanCode === 'FREE' || allowedSiblingCount <= 0) {
     return 0;
   }
 
@@ -422,6 +436,7 @@ export async function syncMultiBranchSiblingStores(
       isActive: true,
       subscriptionStatus: { not: 'SUSPENDED' },
     },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: {
       id: true,
       planCode: true,
@@ -440,7 +455,11 @@ export async function syncMultiBranchSiblingStores(
         : periodEnd.getTime();
 
   let synced = 0;
+  let slotsConsumed = 0;
   for (const sib of siblings) {
+    if (slotsConsumed >= allowedSiblingCount) {
+      break;
+    }
     const isIndefinitePaid =
       sib.planCode !== 'FREE' &&
       sib.subscriptionStatus === 'ACTIVE' &&
@@ -456,7 +475,10 @@ export async function syncMultiBranchSiblingStores(
 
     if (sibHasActiveEntitlement) {
       if (sib.plan.sortOrder > targetPlanSortOrder) continue;
-      if (sib.plan.sortOrder === targetPlanSortOrder && sibEndMs >= targetExpiryMs) continue;
+      if (sib.plan.sortOrder === targetPlanSortOrder && sibEndMs >= targetExpiryMs) {
+        slotsConsumed += 1;
+        continue;
+      }
       if (
         nextStatus === 'TRIALING' &&
         (sib.subscriptionStatus === 'ACTIVE' || sib.subscriptionStatus === 'PAST_DUE')
@@ -477,6 +499,7 @@ export async function syncMultiBranchSiblingStores(
       },
     });
     synced += 1;
+    slotsConsumed += 1;
   }
 
   return synced;

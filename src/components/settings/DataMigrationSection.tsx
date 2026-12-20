@@ -30,6 +30,7 @@ export function DataMigrationSection({
   const migrationFileInput = useRef<HTMLInputElement>(null);
   const [migrationFile, setMigrationFile] = useState<File | null>(null);
   const [importingData, setImportingData] = useState(false);
+  const [downloadingMode, setDownloadingMode] = useState<'template' | 'export' | null>(null);
 
   if (!canUseDataMigration) {
     return (
@@ -44,8 +45,40 @@ export function DataMigrationSection({
     );
   }
 
-  function downloadMigrationWorkbook(mode: 'template' | 'export') {
-    window.location.href = `/api/data-migration?mode=${mode}`;
+  async function downloadMigrationWorkbook(mode: 'template' | 'export') {
+    setDownloadingMode(mode);
+    try {
+      const res = await fetch('/api/data-migration', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        addToast(
+          err.error || t('Failed to download workbook', 'Excel ဖိုင် ဒေါင်းလုဒ်မအောင်မြင်ပါ'),
+          'error'
+        );
+        return;
+      }
+      const disposition = res.headers.get('content-disposition') || '';
+      const nameMatch = disposition.match(/filename="([^"]+)"/i);
+      const filename =
+        nameMatch?.[1] || (mode === 'export' ? 'tallymm-export.xlsx' : 'tallymm-template.xlsx');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      addToast(t('Network error while downloading workbook', 'ဒေါင်းလုဒ်လုပ်စဉ် ချိတ်ဆက်မှုအမှားဖြစ်နေပါသည်'), 'error');
+    } finally {
+      setDownloadingMode(null);
+    }
   }
 
   async function importMigrationWorkbook() {
@@ -146,7 +179,8 @@ export function DataMigrationSection({
           <>
             <button
               className="btn btn-secondary"
-              onClick={() => downloadMigrationWorkbook('template')}
+              onClick={() => void downloadMigrationWorkbook('template')}
+              disabled={downloadingMode !== null}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <FileSpreadsheet size={15} strokeWidth={1.75} />
@@ -154,7 +188,8 @@ export function DataMigrationSection({
             </button>
             <button
               className="btn btn-secondary"
-              onClick={() => downloadMigrationWorkbook('export')}
+              onClick={() => void downloadMigrationWorkbook('export')}
+              disabled={downloadingMode !== null}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Download size={15} strokeWidth={1.75} />
@@ -215,8 +250,8 @@ export function DataMigrationSection({
         }}
       >
         {t(
-          'Import uses upsert and does not delete records. User passwords are not included in exports; existing users keep their current password.',
-          'Import သည် ရှိပြီးသား Record များကို Update/Create လုပ်ပြီး မပါသော Record များကို မဖျက်ပါ။ Export ဖိုင်တွင် Password များမပါပါ။ ရှိပြီးသား User များ၏ password ကို မပြောင်းပါ။'
+          'Import is strictly additive (never deletes records, max 4 MB). Live running balances (stock, customer/supplier credit, loyalty points) and immutable financial history (existing sales, payments, closed shifts, purchase orders) are preserved on re-import. User passwords are not included in exports.',
+          'Import သည် ရှိပြီးသား Record များကို မဖျက်ပါ (အများဆုံး 4 MB)။ ပြန်သွင်းသည့်အခါ လက်ရှိ ကုန်လက်ကျန်၊ အကြွေးလက်ကျန်၊ ပွိုင့်များနှင့် ရှိပြီးသား အရောင်း/ငွေပေးချေမှု/ပိတ်ပြီးသားအဆိုင်း/PO များကို မထိခိုက်စေဘဲ ထိန်းသိမ်းထားပါသည်။ Export ဖိုင်တွင် Password များမပါပါ။'
         )}
       </p>
     </div>

@@ -365,8 +365,8 @@ export async function resendVerificationOtp(params: {
 }) {
   const email = normalizeRateLimitPart(params.email);
 
-  // Enforce IP & email rate limits unconditionally BEFORE querying DB (prevents enumeration & lookup amplification)
-  const [ipLimit, emailLimit] = await Promise.all([
+  // Enforce IP, hourly email & 24h daily email rate limits unconditionally BEFORE querying DB (S-1)
+  const [ipLimit, emailLimit, emailDailyLimit] = await Promise.all([
     params.clientIp !== 'unknown'
       ? consumeRateLimit(`otp:ip:${params.purpose}:${params.clientIp}`, {
           limit: 15,
@@ -377,8 +377,12 @@ export async function resendVerificationOtp(params: {
       limit: 6,
       windowMs: 60 * 60 * 1000,
     }),
+    consumeRateLimit(`otp:email:daily:${params.purpose}:${email}`, {
+      limit: 10,
+      windowMs: 24 * 60 * 60 * 1000,
+    }),
   ]);
-  if (!ipLimit.allowed || !emailLimit.allowed) {
+  if (!ipLimit.allowed || !emailLimit.allowed || !emailDailyLimit.allowed) {
     throw new ApiError(
       'Too many verification requests. Please wait before requesting another code.',
       429,
@@ -394,11 +398,16 @@ export async function resendVerificationOtp(params: {
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, name: true, isActive: true, emailVerifiedAt: true },
+    select: { id: true, name: true, isActive: true, emailVerifiedAt: true, isPlatformAdmin: true },
   });
 
-  // Always return identical generic success to prevent email enumeration
+  // Always return identical generic success to prevent email enumeration;
+  // Platform Admins cannot use 6-digit self-service OTP password reset (S-1).
   if (!user || !user.isActive) {
+    return genericResponse;
+  }
+
+  if (params.purpose === 'PASSWORD_RESET' && user.isPlatformAdmin) {
     return genericResponse;
   }
 
@@ -450,10 +459,22 @@ export async function completePasswordReset(params: {
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, isActive: true, emailVerifiedAt: true, lastLoginAt: true },
+    select: {
+      id: true,
+      isActive: true,
+      emailVerifiedAt: true,
+      lastLoginAt: true,
+      isPlatformAdmin: true,
+    },
   });
   if (!user || !user.isActive) {
     throw new ApiError('Unable to reset password for this account', 400);
+  }
+  if (user.isPlatformAdmin) {
+    throw new ApiError(
+      'Platform Administrator password cannot be reset via self-service OTP',
+      403
+    );
   }
 
   const wasUnverified = !user.emailVerifiedAt;

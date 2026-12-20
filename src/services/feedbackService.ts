@@ -20,6 +20,7 @@ export interface StoreFeedbackDTO {
   message: string;
   contactPhone: string | null;
   screenshot: string | null;
+  hasScreenshot?: boolean;
   status: string;
   adminReply: string | null;
   repliedByName: string | null;
@@ -52,11 +53,32 @@ export async function listStoreFeedbacks(user: AuthUser): Promise<StoreFeedbackD
     where: { storeId: user.storeId },
     orderBy: { createdAt: 'desc' },
     take: 50,
-    include: {
+    select: {
+      id: true,
+      storeId: true,
+      category: true,
+      rating: true,
+      subject: true,
+      message: true,
+      contactPhone: true,
+      status: true,
+      adminReply: true,
+      repliedAt: true,
+      createdAt: true,
       user: { select: { name: true } },
       repliedBy: { select: { name: true } },
     },
   });
+
+  const ids = rows.map((r) => r.id);
+  const withImg =
+    ids.length > 0
+      ? await prisma.storeFeedback.findMany({
+          where: { id: { in: ids }, screenshot: { not: null }, NOT: { screenshot: '' } },
+          select: { id: true },
+        })
+      : [];
+  const hasImgSet = new Set(withImg.map((r) => r.id));
 
   return rows.map((row) => ({
     id: row.id,
@@ -66,7 +88,8 @@ export async function listStoreFeedbacks(user: AuthUser): Promise<StoreFeedbackD
     subject: row.subject,
     message: row.message,
     contactPhone: row.contactPhone,
-    screenshot: row.screenshot,
+    screenshot: null,
+    hasScreenshot: hasImgSet.has(row.id),
     status: row.status,
     adminReply: row.adminReply,
     repliedByName: row.repliedBy?.name ?? null,
@@ -156,6 +179,7 @@ export async function createStoreFeedback(
     message: created.message,
     contactPhone: created.contactPhone,
     screenshot: created.screenshot,
+    hasScreenshot: Boolean(created.screenshot),
     status: created.status,
     adminReply: created.adminReply,
     repliedByName: null,
@@ -193,12 +217,33 @@ export async function listAdminFeedbacks(params: {
     skip: (safePage - 1) * limit,
     take: limit,
     orderBy: [{ createdAt: 'desc' }],
-    include: {
+    select: {
+      id: true,
+      storeId: true,
+      category: true,
+      rating: true,
+      subject: true,
+      message: true,
+      contactPhone: true,
+      status: true,
+      adminReply: true,
+      repliedAt: true,
+      createdAt: true,
       store: { select: { id: true, name: true, slug: true, planCode: true } },
       user: { select: { name: true, email: true } },
       repliedBy: { select: { name: true } },
     },
   });
+
+  const ids = rows.map((r) => r.id);
+  const withImg =
+    ids.length > 0
+      ? await prisma.storeFeedback.findMany({
+          where: { id: { in: ids }, screenshot: { not: null }, NOT: { screenshot: '' } },
+          select: { id: true },
+        })
+      : [];
+  const hasImgSet = new Set(withImg.map((r) => r.id));
 
   const items: AdminFeedbackDTO[] = rows.map((row) => ({
     id: row.id,
@@ -211,7 +256,8 @@ export async function listAdminFeedbacks(params: {
     subject: row.subject,
     message: row.message,
     contactPhone: row.contactPhone,
-    screenshot: row.screenshot,
+    screenshot: null,
+    hasScreenshot: hasImgSet.has(row.id),
     status: row.status,
     adminReply: row.adminReply,
     repliedByName: row.repliedBy?.name ?? null,
@@ -231,6 +277,36 @@ export async function listAdminFeedbacks(params: {
       totalPages,
     },
   };
+}
+
+/** Lazy on-demand screenshot fetch for Store Owners (C-4). */
+export async function getStoreFeedbackScreenshot(
+  feedbackId: string,
+  user: AuthUser
+): Promise<{ id: string; screenshot: string }> {
+  assertStoreOwnerOrPlatformAdmin(user);
+  const row = await prisma.storeFeedback.findFirst({
+    where: { id: feedbackId, storeId: user.storeId },
+    select: { id: true, screenshot: true },
+  });
+  if (!row || !row.screenshot) {
+    throw new ApiError('Screenshot not found', 404);
+  }
+  return { id: row.id, screenshot: row.screenshot };
+}
+
+/** Lazy on-demand screenshot fetch for Platform Super Admin (C-4). */
+export async function getAdminFeedbackScreenshot(
+  feedbackId: string
+): Promise<{ id: string; screenshot: string }> {
+  const row = await prisma.storeFeedback.findUnique({
+    where: { id: feedbackId },
+    select: { id: true, screenshot: true },
+  });
+  if (!row || !row.screenshot) {
+    throw new ApiError('Screenshot not found', 404);
+  }
+  return { id: row.id, screenshot: row.screenshot };
 }
 
 export async function replyToStoreFeedback(
@@ -301,7 +377,8 @@ export async function replyToStoreFeedback(
     subject: updated.subject,
     message: updated.message,
     contactPhone: updated.contactPhone,
-    screenshot: updated.screenshot,
+    screenshot: null,
+    hasScreenshot: Boolean(updated.screenshot),
     status: updated.status,
     adminReply: updated.adminReply,
     repliedByName: updated.repliedBy?.name ?? null,

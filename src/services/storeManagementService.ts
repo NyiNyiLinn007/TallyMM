@@ -236,11 +236,17 @@ export async function updateStoreSettings(parsed: UpdateSettingsInput, user: Aut
 export async function runSubscriptionLifecycleCron(now = new Date()) {
   const platform = await getPlatformConfig();
 
+  const in4Days = new Date(now.getTime() + 4 * 86_400_000);
   const candidateStores = await prisma.store.findMany({
     where: {
       isActive: true,
       planCode: { not: 'FREE' },
       subscriptionStatus: { in: ['TRIALING', 'ACTIVE', 'PAST_DUE'] },
+      OR: [
+        { trialEndsAt: { lte: in4Days } },
+        { currentPeriodEnd: { lte: in4Days } },
+        { graceEndsAt: { lte: in4Days } },
+      ],
     },
     select: {
       id: true,
@@ -257,6 +263,8 @@ export async function runSubscriptionLifecycleCron(now = new Date()) {
         take: 1,
       },
     },
+    orderBy: [{ currentPeriodEnd: 'asc' }, { trialEndsAt: 'asc' }],
+    take: 500,
   });
 
   let trialsExpired = 0;
@@ -267,13 +275,19 @@ export async function runSubscriptionLifecycleCron(now = new Date()) {
   let remindersSent = 0;
 
   const fiveDaysAgo = new Date(now.getTime() - 5 * 86_400_000);
-  const recentReminderLogs = await prisma.auditLog.findMany({
-    where: {
-      action: 'SUBSCRIPTION_EXPIRY_REMINDER_SENT',
-      createdAt: { gte: fiveDaysAgo },
-    },
-    select: { storeId: true },
-  });
+  const candidateStoreIds = candidateStores.map((s) => s.id);
+  const recentReminderLogs =
+    candidateStoreIds.length > 0
+      ? await prisma.auditLog.findMany({
+          where: {
+            storeId: { in: candidateStoreIds },
+            action: 'SUBSCRIPTION_EXPIRY_REMINDER_SENT',
+            createdAt: { gte: fiveDaysAgo },
+          },
+          select: { storeId: true },
+          distinct: ['storeId'],
+        })
+      : [];
   const recentlyRemindedStoreIds = new Set(recentReminderLogs.map((l) => l.storeId));
 
   for (const store of candidateStores) {

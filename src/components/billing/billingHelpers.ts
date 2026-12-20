@@ -36,6 +36,7 @@ export interface BillingPaymentRequestItem {
   transactionRef: string;
   payerPhone: string | null;
   slipImage: string | null;
+  hasSlipImage?: boolean;
   notes: string | null;
   status: string;
   reviewNote: string | null;

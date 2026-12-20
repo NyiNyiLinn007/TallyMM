@@ -463,9 +463,12 @@ model Sale {
   changeAmount            Decimal  @default(0) @db.Decimal(18, 2)
   pointsEarned            Int      @default(0)
   pointsRedeemed          Int      @default(0)
-  promotionId             String?
-  promotionCode           String?
-  promotionDiscount       Decimal  @default(0) @db.Decimal(18, 2)
+  promotionId               String?
+  promotionCode             String?
+  promotionDiscount         Decimal  @default(0) @db.Decimal(18, 2)
+  promotionSnapshot         Json?
+  loyaltyEarnRateSnapshot   Decimal? @db.Decimal(18, 2)
+  loyaltyRedeemRateSnapshot Decimal? @db.Decimal(18, 2)
   paymentMethod           String   @default("CASH") // CASH, CARD, MOBILE_BANKING, CREDIT, SPLIT
   paymentStatus           String   @default("PAID") // PAID, PARTIAL, PENDING, FAILED, REVERSED
   paymentReference        String?
@@ -745,9 +748,10 @@ model PurchaseOrder {
   totalAmount    Decimal  @default(0) @db.Decimal(18, 2)
   paidAmount     Decimal  @default(0) @db.Decimal(18, 2)
   dueAmount      Decimal  @default(0) @db.Decimal(18, 2)
-  paymentMethod  String   @default("CASH") // CASH, BANK_TRANSFER, MOBILE_BANKING, CREDIT
-  status         String   @default("RECEIVED") // RECEIVED, CANCELLED
-  notes          String?
+  paymentMethod     String   @default("CASH") // CASH, BANK_TRANSFER, MOBILE_BANKING, CREDIT
+  status            String   @default("RECEIVED") // RECEIVED, CANCELLED
+  costReviewPending Boolean  @default(false)
+  notes             String?
   createdAt      DateTime @default(now())
 
   store    Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)

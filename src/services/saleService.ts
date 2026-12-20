@@ -429,8 +429,8 @@ export async function createSale(
           if (clientSaleId && input.offlineSoldAt) {
             const parsedOfflineTs = new Date(input.offlineSoldAt);
             if (!Number.isNaN(parsedOfflineTs.getTime())) {
-              // Bound offline evaluation clock to at most 72 hours back (prevents 30-day expired promo resurrection, H-7)
-              const minAllowed = nowTs.getTime() - 72 * 3_600_000;
+              // Bound offline evaluation clock to at most 24 hours back (B-2)
+              const minAllowed = nowTs.getTime() - 24 * 3_600_000;
               const maxAllowed = nowTs.getTime() + 5 * 60_000;
               const clampedMs = Math.min(
                 maxAllowed,
@@ -476,6 +476,7 @@ export async function createSale(
                     unitFactor: true,
                     unitPrice: true,
                     discount: true,
+                    product: { select: { unit: true } },
                   },
                 },
               },
@@ -493,10 +494,31 @@ export async function createSale(
                 'QUOTATION_CUSTOMER_MISMATCH'
               );
             }
+            const normalizeQuoteUnitKey = (
+              productId: string,
+              factor: number,
+              uName: string | null | undefined,
+              baseUnit: string
+            ): string => {
+              const cleanFactor = roundQuantity(factor || 1);
+              const trimmed = uName?.trim() || '';
+              const normalizedUnit =
+                trimmed &&
+                Math.abs(cleanFactor - 1) <= 1e-6 &&
+                trimmed.toLowerCase() === baseUnit.toLowerCase()
+                  ? ''
+                  : trimmed.toLowerCase();
+              return `${productId}:${cleanFactor}:${normalizedUnit}`;
+            };
             rawQuoteOverallDiscount = roundMmk(toNumber(approvedQuote.discountAmount));
             approvedQuotationBuckets = new Map<string, QuotedLineBucket[]>();
             for (const qItem of approvedQuote.items) {
-              const qKey = `${qItem.productId}:${roundQuantity(toNumber(qItem.unitFactor))}:${qItem.unitName ?? ''}`;
+              const qKey = normalizeQuoteUnitKey(
+                qItem.productId,
+                toNumber(qItem.unitFactor),
+                qItem.unitName,
+                qItem.product?.unit ?? ''
+              );
               const origQty = roundQuantity(toNumber(qItem.quantity));
               const qUnitPrice = roundMmk(toNumber(qItem.unitPrice));
               const qLineDiscount = roundMmk(toNumber(qItem.discount));
@@ -584,7 +606,13 @@ export async function createSale(
 
             const sellingPrice =
               item.unitPrice !== undefined ? roundMmk(item.unitPrice) : roundMmk(catalogPrice);
-            const quoteKey = `${product.id}:${roundQuantity(unitFactor)}:${unitName ?? ''}`;
+            const normalizedCartUnit =
+              unitName &&
+              Math.abs(roundQuantity(unitFactor) - 1) <= 1e-6 &&
+              unitName.trim().toLowerCase() === product.unit.toLowerCase()
+                ? ''
+                : (unitName?.trim().toLowerCase() ?? '');
+            const quoteKey = `${product.id}:${roundQuantity(unitFactor)}:${normalizedCartUnit}`;
             let matchesApprovedQuotePrice = false;
             let allowedQuoteLineDisc = 0;
             const matchingBuckets = (approvedQuotationBuckets?.get(quoteKey) ?? []).filter(
@@ -906,6 +934,14 @@ export async function createSale(
 
           if (dueAmount > 0) {
             assertPlanFeature(user.store.planFeatures, 'creditLedger');
+            // B-1: Require explicit extendCredit capability before recording unpaid customer debt
+            if (!hasCapability(user.store.permissions, 'extendCredit', user.store.isOwner)) {
+              throw new ApiError(
+                'Your role does not permit extending customer credit at POS',
+                403,
+                'CAPABILITY_DENIED'
+              );
+            }
             if (!customerRecord) {
               throw new ApiError('Customer is required when recording credit balance', 400);
             }
@@ -939,6 +975,34 @@ export async function createSale(
               : null;
 
           let offlineReconciledIntoCurrentShift = false;
+          const isOfflineSync = Boolean(clientSaleId && input.offlineSoldAt);
+          // B-2: Require manager approval whenever an offline sync backdates past 60m on non-CASH payments
+          // OR claims an expired promotion (endDate < server now) via client-supplied offlineSoldAt.
+          if (isOfflineSync) {
+            const claimsExpiredPromo = Boolean(
+              appliedPromo && new Date(appliedPromo.endDate).getTime() < nowTs.getTime()
+            );
+            const nonCashLongLag = netCashCollected === 0 && offlineLagMinutes > 60;
+            if (claimsExpiredPromo || nonCashLongLag) {
+              const canReconcile = canOverrideOtherShifts(
+                user.store.permissions,
+                user.store.isOwner,
+                user.store.roleSystemKey
+              );
+              if (!allowCurrentShiftReconcile || !canReconcile) {
+                throw new ApiError(
+                  claimsExpiredPromo
+                    ? 'This offline sale claims a promotion that has already expired. Manager approval is required to reconcile it.'
+                    : 'This delayed non-cash offline sale (>60 min lag) requires manager approval to reconcile.',
+                  409,
+                  'OFFLINE_SHIFT_CLOSED',
+                  { canReconcileShift: canReconcile }
+                );
+              }
+              offlineReconciledIntoCurrentShift = true;
+            }
+          }
+
           if (netCashCollected > 0) {
             if (!openShift) {
               throw new ApiError('Open a cashier shift before recording a cash sale', 409);
@@ -950,7 +1014,6 @@ export async function createSale(
               throw new ApiError('Open a cashier shift before recording a cash sale', 409);
             }
 
-            const isOfflineSync = Boolean(clientSaleId && input.offlineSoldAt);
             if (isOfflineSync) {
               const shiftMismatch = Boolean(expectedShiftId && expectedShiftId !== openShift.id);
               const soldBeforeShiftOpened =
@@ -1086,6 +1149,24 @@ export async function createSale(
             })
             .filter((leg) => leg.amount > 0);
 
+          const promotionSnapshotPayload = appliedPromo
+            ? {
+                id: appliedPromo.id,
+                name: appliedPromo.name,
+                nameMm: appliedPromo.nameMm ?? null,
+                code: appliedPromo.code ?? null,
+                type: appliedPromo.type,
+                discountValue: appliedPromo.discountValue,
+                minSpend: appliedPromo.minSpend ?? null,
+                buyQty: appliedPromo.buyQty ?? null,
+                getQty: appliedPromo.getQty ?? null,
+                categoryId: appliedPromo.categoryId ?? null,
+                productId: appliedPromo.productId ?? null,
+                startDate: new Date(appliedPromo.startDate).toISOString(),
+                endDate: new Date(appliedPromo.endDate).toISOString(),
+              }
+            : undefined;
+
           const newSale = await tx.sale.create({
             data: {
               storeId: user.storeId,
@@ -1105,6 +1186,13 @@ export async function createSale(
               promotionId: appliedPromo?.id ?? null,
               promotionCode: appliedPromo?.code ?? null,
               promotionDiscount,
+              ...(promotionSnapshotPayload ? { promotionSnapshot: promotionSnapshotPayload } : {}),
+              ...(customerRecord && loyaltyEnabled
+                ? {
+                    loyaltyEarnRateSnapshot: loyaltyEarnRate,
+                    loyaltyRedeemRateSnapshot: loyaltyRedeemRate,
+                  }
+                : {}),
               paymentMethod,
               paymentStatus,
               paymentReference: cleanPaymentReference,
@@ -1443,10 +1531,68 @@ export async function refundOrVoidSale(
       const saleTotalNumber = roundMmk(toNumber(existingSale.totalAmount));
       const originalPromoDiscount = roundMmk(toNumber(existingSale.promotionDiscount));
 
+      // B-3: Prefer immutable sale-time promotionSnapshot over mutable live Promotion record
+      const rawPromoSnap =
+        existingSale.promotionSnapshot && typeof existingSale.promotionSnapshot === 'object'
+          ? (existingSale.promotionSnapshot as Record<string, unknown>)
+          : null;
+      const effectivePromoForRefund: EvaluablePromotion | null = rawPromoSnap
+        ? {
+            id: String(rawPromoSnap.id ?? existingSale.promotionId ?? ''),
+            name: String(rawPromoSnap.name ?? ''),
+            nameMm: typeof rawPromoSnap.nameMm === 'string' ? rawPromoSnap.nameMm : null,
+            code: typeof rawPromoSnap.code === 'string' ? rawPromoSnap.code : null,
+            type: String(rawPromoSnap.type) as EvaluablePromotion['type'],
+            discountValue: Number(rawPromoSnap.discountValue ?? 0),
+            minSpend:
+              rawPromoSnap.minSpend !== null && rawPromoSnap.minSpend !== undefined
+                ? Number(rawPromoSnap.minSpend)
+                : null,
+            buyQty:
+              rawPromoSnap.buyQty !== null && rawPromoSnap.buyQty !== undefined
+                ? Number(rawPromoSnap.buyQty)
+                : null,
+            getQty:
+              rawPromoSnap.getQty !== null && rawPromoSnap.getQty !== undefined
+                ? Number(rawPromoSnap.getQty)
+                : null,
+            categoryId:
+              typeof rawPromoSnap.categoryId === 'string' ? rawPromoSnap.categoryId : null,
+            productId: typeof rawPromoSnap.productId === 'string' ? rawPromoSnap.productId : null,
+            startDate: new Date(String(rawPromoSnap.startDate ?? existingSale.createdAt)),
+            endDate: new Date(String(rawPromoSnap.endDate ?? existingSale.createdAt)),
+            usageLimit: null,
+            usedCount: 0,
+            isActive: true,
+          }
+        : existingSale.promotion
+          ? {
+              id: existingSale.promotion.id,
+              name: existingSale.promotion.name,
+              nameMm: existingSale.promotion.nameMm,
+              code: existingSale.promotion.code,
+              type: existingSale.promotion.type as EvaluablePromotion['type'],
+              discountValue: toNumber(existingSale.promotion.discountValue),
+              minSpend:
+                existingSale.promotion.minSpend !== null
+                  ? toNumber(existingSale.promotion.minSpend)
+                  : null,
+              buyQty: existingSale.promotion.buyQty,
+              getQty: existingSale.promotion.getQty,
+              categoryId: existingSale.promotion.categoryId,
+              productId: existingSale.promotion.productId,
+              startDate: existingSale.promotion.startDate,
+              endDate: existingSale.promotion.endDate,
+              usageLimit: existingSale.promotion.usageLimit,
+              usedCount: existingSale.promotion.usedCount,
+              isActive: existingSale.promotion.isActive,
+            }
+          : null;
+
       let rawRefundAmount: number;
       if (allItemsFullyRefunded) {
         rawRefundAmount = saleTotalNumber;
-      } else if (existingSale.promotion && originalPromoDiscount > 0) {
+      } else if (effectivePromoForRefund && originalPromoDiscount > 0) {
         const keptLines = existingSale.items
           .map((item) => {
             const origQty = toNumber(item.quantity);
@@ -1483,27 +1629,6 @@ export async function refundOrVoidSale(
           originalTaxable > 0
             ? (originalTaxable + toNumber(existingSale.taxAmount)) / originalTaxable
             : 1;
-        const promoForEval: EvaluablePromotion = {
-          id: existingSale.promotion.id,
-          name: existingSale.promotion.name,
-          nameMm: existingSale.promotion.nameMm,
-          code: existingSale.promotion.code,
-          type: existingSale.promotion.type as EvaluablePromotion['type'],
-          discountValue: toNumber(existingSale.promotion.discountValue),
-          minSpend:
-            existingSale.promotion.minSpend !== null
-              ? toNumber(existingSale.promotion.minSpend)
-              : null,
-          buyQty: existingSale.promotion.buyQty,
-          getQty: existingSale.promotion.getQty,
-          categoryId: existingSale.promotion.categoryId,
-          productId: existingSale.promotion.productId,
-          startDate: existingSale.promotion.startDate,
-          endDate: existingSale.promotion.endDate,
-          usageLimit: existingSale.promotion.usageLimit,
-          usedCount: existingSale.promotion.usedCount,
-          isActive: existingSale.promotion.isActive,
-        };
         rawRefundAmount = computePromoAwarePartialRefund({
           keptLines,
           originalNetLinesTotal,
@@ -1511,7 +1636,7 @@ export async function refundOrVoidSale(
           originalPromotionDiscount: originalPromoDiscount,
           originalOrderNonPromoDiscount,
           effectiveTaxMultiplier,
-          promotion: promoForEval,
+          promotion: effectivePromoForRefund,
         });
       } else {
         rawRefundAmount =
@@ -1523,14 +1648,24 @@ export async function refundOrVoidSale(
       }
 
       const currentDue = roundMmk(toNumber(existingSale.dueAmount));
-      const storeSettings = existingSale.customerId
-        ? await tx.settings.findUnique({
-            where: { storeId: user.storeId },
-            select: { loyaltyEarnRate: true, loyaltyRedeemRate: true },
-          })
-        : null;
-      const loyaltyEarnRate = Math.max(1, toNumber(storeSettings?.loyaltyEarnRate ?? 1000));
-      const loyaltyRedeemRate = Math.max(0, toNumber(storeSettings?.loyaltyRedeemRate ?? 10));
+      const hasLoyaltySnapshot =
+        existingSale.loyaltyEarnRateSnapshot !== null &&
+        existingSale.loyaltyRedeemRateSnapshot !== null;
+      const storeSettings =
+        existingSale.customerId && !hasLoyaltySnapshot
+          ? await tx.settings.findUnique({
+              where: { storeId: user.storeId },
+              select: { loyaltyEarnRate: true, loyaltyRedeemRate: true },
+            })
+          : null;
+      const loyaltyEarnRate = Math.max(
+        1,
+        toNumber(existingSale.loyaltyEarnRateSnapshot ?? storeSettings?.loyaltyEarnRate ?? 1000)
+      );
+      const loyaltyRedeemRate = Math.max(
+        0,
+        toNumber(existingSale.loyaltyRedeemRateSnapshot ?? storeSettings?.loyaltyRedeemRate ?? 10)
+      );
 
       // Read locked Customer record upfront to compute accurate loyalty reversal and claw back
       // unrecoverable already-spent loyalty value (prevents buy -> spend points -> refund farming).

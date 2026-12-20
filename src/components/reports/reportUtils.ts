@@ -12,6 +12,8 @@ export interface ReportSummary {
   netProfit?: number;
   totalSalesCount: number;
   averageSaleValue: number;
+  crossPeriodRefundCount?: number;
+  crossPeriodRefundAmount?: number;
 }
 
 export interface DailySale {

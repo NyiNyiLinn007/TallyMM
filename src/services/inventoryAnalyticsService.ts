@@ -88,30 +88,29 @@ export async function generateInventoryAnalytics(params: {
   const earliestStart = deadStart < velocityStart ? deadStart : velocityStart;
 
   const now = new Date();
-  const [products, recentSaleItems, recentRestocks] = await Promise.all([
+  // C-5: Aggregate 365-day SaleItem velocity directly in PostgreSQL (GROUP BY productId)
+  // instead of pulling hundreds of thousands of raw SaleItem rows into JS memory.
+  const [products, salesByProductRows, recentRestocks] = await Promise.all([
     prisma.product.findMany({
       where: { storeId, isActive: true },
       include: {
         category: { select: { id: true, name: true, nameMm: true } },
       },
       orderBy: { name: 'asc' },
+      take: 5000,
     }),
-    prisma.saleItem.findMany({
-      where: {
-        sale: {
-          storeId,
-          status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] },
-          createdAt: { gte: earliestStart },
-        },
-      },
-      select: {
-        productId: true,
-        quantity: true,
-        refundedQuantity: true,
-        unitFactor: true,
-        sale: { select: { createdAt: true } },
-      },
-    }),
+    prisma.$queryRaw<Array<{ productId: string; deadUnits: unknown; velocityUnits: unknown }>>`
+      SELECT
+        si."productId" AS "productId",
+        COALESCE(SUM(CASE WHEN s."createdAt" >= ${deadStart} THEN GREATEST(0, (si."quantity" - si."refundedQuantity")) * COALESCE(si."unitFactor", 1) ELSE 0 END), 0) AS "deadUnits",
+        COALESCE(SUM(CASE WHEN s."createdAt" >= ${velocityStart} THEN GREATEST(0, (si."quantity" - si."refundedQuantity")) * COALESCE(si."unitFactor", 1) ELSE 0 END), 0) AS "velocityUnits"
+      FROM "SaleItem" si
+      INNER JOIN "Sale" s ON s."id" = si."saleId"
+      WHERE s."storeId" = ${storeId}
+        AND s."status" IN ('COMPLETED', 'PARTIALLY_REFUNDED')
+        AND s."createdAt" >= ${earliestStart}
+      GROUP BY si."productId"
+    `,
     prisma.stockMovement.findMany({
       where: {
         storeId,
@@ -127,24 +126,11 @@ export async function generateInventoryAnalytics(params: {
   const soldInDeadWindow = new Map<string, number>();
   const soldInVelocityWindow = new Map<string, number>();
 
-  for (const item of recentSaleItems) {
-    const netUnits = Math.max(0, toNumber(item.quantity) - toNumber(item.refundedQuantity));
-    const factor = toNumber(item.unitFactor ?? 1) || 1;
-    const baseUnits = roundQuantity(netUnits * factor);
-    if (baseUnits <= 0) continue;
-
-    if (item.sale.createdAt >= deadStart) {
-      soldInDeadWindow.set(
-        item.productId,
-        roundQuantity((soldInDeadWindow.get(item.productId) ?? 0) + baseUnits)
-      );
-    }
-    if (item.sale.createdAt >= velocityStart) {
-      soldInVelocityWindow.set(
-        item.productId,
-        roundQuantity((soldInVelocityWindow.get(item.productId) ?? 0) + baseUnits)
-      );
-    }
+  for (const row of salesByProductRows) {
+    const deadUnits = roundQuantity(Number(row.deadUnits ?? 0));
+    const velocityUnits = roundQuantity(Number(row.velocityUnits ?? 0));
+    if (deadUnits > 0) soldInDeadWindow.set(row.productId, deadUnits);
+    if (velocityUnits > 0) soldInVelocityWindow.set(row.productId, velocityUnits);
   }
 
   let totalCostValue = 0;

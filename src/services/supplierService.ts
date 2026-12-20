@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { ApiError, AuthUser } from '@/lib/apiAuth';
-import { hasCapability } from '@/lib/permissions';
+import { hasCapability, hasModulePermission } from '@/lib/permissions';
 import {
   CreateSupplierInput,
   UpdateSupplierInput,
@@ -142,7 +142,9 @@ export async function updateSupplier(id: string, input: UpdateSupplierInput, use
         const outstanding = roundMoney(toNumber(existing.creditBalance));
         if (outstanding > 0) {
           throw new ApiError(
-            `Cannot deactivate supplier with outstanding payable balance (${outstanding} K). Settle debt first.`,
+            canViewCost
+              ? `Cannot deactivate supplier with outstanding payable balance (${outstanding} K). Settle debt first.`
+              : 'Cannot deactivate supplier with an outstanding payable balance. Settle debt first.',
             409
           );
         }
@@ -206,7 +208,9 @@ export async function deactivateSupplier(id: string, user: AuthUser) {
     const outstanding = roundMoney(toNumber(existing.creditBalance));
     if (outstanding > 0) {
       throw new ApiError(
-        `Cannot deactivate supplier with outstanding payable balance (${outstanding} K). Settle debt first.`,
+        canViewCost
+          ? `Cannot deactivate supplier with outstanding payable balance (${outstanding} K). Settle debt first.`
+          : 'Cannot deactivate supplier with an outstanding payable balance. Settle debt first.',
         409
       );
     }
@@ -244,6 +248,25 @@ export async function repaySupplierDebt(
   input: RepaySupplierDebtInput,
   user: AuthUser
 ) {
+  // S-6: Settling supplier AP balances requires viewCostAndProfit capability
+  if (!hasCapability(user.store.permissions, 'viewCostAndProfit', user.store.isOwner)) {
+    throw new ApiError(
+      'Your role requires View Cost & Profit capability to record supplier debt repayments',
+      403,
+      'CAPABILITY_DENIED'
+    );
+  }
+  if (
+    input.method === 'CASH' &&
+    input.useCashDrawer &&
+    !hasModulePermission(user.store.permissions, 'shifts', 'edit', user.store.isOwner)
+  ) {
+    throw new ApiError(
+      'Paying a supplier from the cash drawer requires shifts:edit permission',
+      403,
+      'ROLE_PERMISSION_DENIED'
+    );
+  }
   const amount = roundMoney(input.amount);
   if (amount <= 0) {
     throw new ApiError('Payment amount must be greater than zero', 400);

@@ -92,7 +92,7 @@ export async function issueVerificationOtp(params: {
   } = params;
 
   if (!skipRateLimit) {
-    const [ipLimit, emailLimit] = await Promise.all([
+    const [ipLimit, emailLimit, emailDailyLimit] = await Promise.all([
       clientIp !== 'unknown'
         ? consumeRateLimit(`otp:ip:${purpose}:${clientIp}`, {
             limit: 15,
@@ -103,9 +103,13 @@ export async function issueVerificationOtp(params: {
         limit: 6,
         windowMs: 60 * 60 * 1000,
       }),
+      consumeRateLimit(`otp:email:daily:${purpose}:${email}`, {
+        limit: 10,
+        windowMs: 24 * 60 * 60 * 1000,
+      }),
     ]);
 
-    if (!ipLimit.allowed || !emailLimit.allowed) {
+    if (!ipLimit.allowed || !emailLimit.allowed || !emailDailyLimit.allowed) {
       throw new ApiError(
         'Too many verification requests. Please wait before requesting another code.',
         429,
@@ -209,7 +213,7 @@ export async function verifyAndConsumeOtp(params: {
   const email = normalizeRateLimitPart(params.email);
   const { purpose, code, clientIp } = params;
 
-  const [ipEmailLimit, emailOnlyLimit] = await Promise.all([
+  const [ipEmailLimit, emailOnlyLimit, emailDailyVerifyLimit] = await Promise.all([
     consumeRateLimit(`otp-verify:${purpose}:${clientIp}:${email}`, {
       limit: 15,
       windowMs: 15 * 60 * 1000,
@@ -218,8 +222,12 @@ export async function verifyAndConsumeOtp(params: {
       limit: 10,
       windowMs: 15 * 60 * 1000,
     }),
+    consumeRateLimit(`otp-verify:email:daily:${purpose}:${email}`, {
+      limit: 20,
+      windowMs: 24 * 60 * 60 * 1000,
+    }),
   ]);
-  if (!ipEmailLimit.allowed || !emailOnlyLimit.allowed) {
+  if (!ipEmailLimit.allowed || !emailOnlyLimit.allowed || !emailDailyVerifyLimit.allowed) {
     throw new ApiError(
       'Too many verification attempts. Please request a new code later.',
       429,

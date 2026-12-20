@@ -2421,5 +2421,15 @@ describe('Audit v2 Critical & High Regressions', () => {
       sanitizeTelegramRelayText('Hello [#CID:12345] and [#cid:999]'),
       'Hello [CID:12345] and [CID:999]'
     );
+
+    // Audit v6 (S-4): isSafeImageUrl rejects internal API/Next.js/query/traversal relative paths
+    assert.equal(isSafeImageUrl('/api/data-migration?mode=export'), false);
+    assert.equal(isSafeImageUrl('/api/products'), false);
+    assert.equal(isSafeImageUrl('/_next/image?url=/logo.png'), false);
+    assert.equal(isSafeImageUrl('/logo.png?token=1'), false);
+    assert.equal(isSafeImageUrl('/../secret.png'), false);
+    assert.equal(isSafeImageUrl('/dashboard'), false);
+    assert.equal(isSafeImageUrl('/logo.png'), true);
+    assert.equal(isSafeImageUrl('/guide/01-dashboard.webp'), true);
   });
 });

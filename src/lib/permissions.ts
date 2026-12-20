@@ -33,6 +33,7 @@ export const CAPABILITY_KEYS = [
   'posPriceOverride',
   'processRefundVoid',
   'exportData',
+  'extendCredit',
 ] as const;
 
 export type CapabilityKey = (typeof CAPABILITY_KEYS)[number];
@@ -174,6 +175,13 @@ export const CAPABILITY_DEFINITIONS: ReadonlyArray<{
     descriptionEn: 'Export CSV/Excel files and run Excel Data Migration.',
     descriptionMm: 'CSV/Excel ဖိုင်များ ထုတ်ယူခြင်းနှင့် Excel Data Migration လုပ်နိုင်သည်။',
   },
+  {
+    key: 'extendCredit',
+    labelEn: 'Extend Customer Credit',
+    labelMm: 'အကြွေးရောင်းချခွင့်',
+    descriptionEn: 'Record credit (unpaid/partial) sales against customer accounts at POS.',
+    descriptionMm: 'အရောင်းကောင်တာတွင် ဖောက်သည်အကြွေးစာရင်းဖြင့် ရောင်းချခွင့်ပြုသည်။',
+  },
 ];
 
 export const ALL_TRUE_PLAN_FEATURES: PlanFeatureFlags = {
@@ -243,6 +251,7 @@ export const OWNER_PERMISSIONS: RolePermissions = {
     posPriceOverride: true,
     processRefundVoid: true,
     exportData: true,
+    extendCredit: true,
   },
 };
 
@@ -273,6 +282,7 @@ export const MANAGER_PERMISSIONS: RolePermissions = {
     posPriceOverride: true,
     processRefundVoid: true,
     exportData: true,
+    extendCredit: true,
   },
 };
 
@@ -303,6 +313,7 @@ export const CASHIER_PERMISSIONS: RolePermissions = {
     posPriceOverride: false,
     processRefundVoid: false,
     exportData: false,
+    extendCredit: false,
   },
 };
 
@@ -313,6 +324,7 @@ export const VIEW_ONLY_PERMISSIONS: RolePermissions = {
     posPriceOverride: false,
     processRefundVoid: false,
     exportData: false,
+    extendCredit: false,
   },
 };
 
@@ -323,6 +335,7 @@ export const EMPTY_PERMISSIONS: RolePermissions = {
     posPriceOverride: false,
     processRefundVoid: false,
     exportData: false,
+    extendCredit: false,
   },
 };
 
@@ -355,7 +368,13 @@ export function normalizeRolePermissions(input: unknown): RolePermissions {
 
   const capabilities = {} as Record<CapabilityKey, boolean>;
   for (const key of CAPABILITY_KEYS) {
-    capabilities[key] = Boolean(rawCaps[key]);
+    if (key === 'extendCredit' && rawCaps[key] === undefined) {
+      // Backward-compatible default for legacy StoreRole JSON saved prior to extendCredit:
+      // roles with customers:edit keep credit permission; cashiers without customers:edit default false.
+      capabilities[key] = Boolean(modules.customers?.edit);
+    } else {
+      capabilities[key] = Boolean(rawCaps[key]);
+    }
   }
 
   return { modules, capabilities };

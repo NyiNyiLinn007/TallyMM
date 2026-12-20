@@ -156,8 +156,32 @@ export async function createPromotion(input: CreatePromotionInput, user: AuthUse
 export async function updatePromotion(id: string, input: UpdatePromotionInput, user: AuthUser) {
   const existing = await prisma.promotion.findFirst({
     where: { id, storeId: user.storeId },
+    include: { _count: { select: { sales: true } } },
   });
   if (!existing) throw new ApiError('Promotion not found', 404);
+
+  // B-3: Lock pricing/calculation fields once a promotion has been applied to sales so
+  // historical refund & accounting audits stay consistent.
+  const hasUsage = existing.usedCount > 0 || existing._count.sales > 0;
+  if (hasUsage) {
+    const existingMinSpend = existing.minSpend !== null ? Number(existing.minSpend) : null;
+    const changesRule =
+      (input.type !== undefined && input.type !== existing.type) ||
+      (input.discountValue !== undefined &&
+        Math.abs(input.discountValue - Number(existing.discountValue)) > 1e-6) ||
+      (input.minSpend !== undefined && (input.minSpend ?? null) !== existingMinSpend) ||
+      (input.buyQty !== undefined && (input.buyQty ?? null) !== existing.buyQty) ||
+      (input.getQty !== undefined && (input.getQty ?? null) !== existing.getQty) ||
+      (input.categoryId !== undefined && (input.categoryId || null) !== existing.categoryId) ||
+      (input.productId !== undefined && (input.productId || null) !== existing.productId);
+    if (changesRule) {
+      throw new ApiError(
+        'Cannot change discount rules on a promotion already used in sales. Deactivate it and create a new promotion instead.',
+        409,
+        'PROMOTION_IN_USE'
+      );
+    }
+  }
 
   const startDate = input.startDate ? parsePromoBoundary(input.startDate, false) : existing.startDate;
   const endDate = input.endDate ? parsePromoBoundary(input.endDate, true) : existing.endDate;

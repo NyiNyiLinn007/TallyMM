@@ -33,29 +33,34 @@ export async function listExpenses(
     }
   }
 
-  const expenses = await prisma.expense.findMany({
-    where,
-    include: { user: { select: { id: true, name: true } } },
-    orderBy: { date: 'desc' },
-  });
+  const [expenses, groupedCategories, totalCount] = await Promise.all([
+    prisma.expense.findMany({
+      where,
+      include: { user: { select: { id: true, name: true } } },
+      orderBy: { date: 'desc' },
+      take: 2000,
+    }),
+    prisma.expense.groupBy({
+      by: ['category'],
+      where,
+      _sum: { amount: true },
+    }),
+    prisma.expense.count({ where }),
+  ]);
 
-  const categoryTotals: Record<string, number> = {};
   let totalAmount = 0;
-  for (const expense of expenses) {
-    const amt = toNumber(expense.amount);
-    categoryTotals[expense.category] = (categoryTotals[expense.category] || 0) + amt;
-    totalAmount += amt;
-  }
+  const categoryTotals = groupedCategories.map((row) => {
+    const amt = roundMoney(toNumber(row._sum.amount ?? 0));
+    totalAmount = roundMoney(totalAmount + amt);
+    return { category: row.category, amount: amt };
+  });
 
   return {
     expenses: expenses.map((expense) => ({ ...expense, amount: toNumber(expense.amount) })),
     summary: {
       totalAmount: roundMoney(totalAmount),
-      categoryTotals: Object.entries(categoryTotals).map(([cat, amount]) => ({
-        category: cat,
-        amount: roundMoney(amount),
-      })),
-      count: expenses.length,
+      categoryTotals,
+      count: totalCount,
     },
   };
 }

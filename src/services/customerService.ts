@@ -616,271 +616,302 @@ export async function reconcileStoreCustomerCredits(user: AuthUser) {
     );
   }
 
-  return prisma.$transaction(
-    async (tx) => {
-      await tx.$executeRaw`SELECT "id" FROM "Customer" WHERE "storeId" = ${user.storeId} ORDER BY "id" FOR UPDATE`;
+  // C-2: Process credit reconciliation in short batched transactions (10 customers per batch)
+  // and load only credit-bearing sales so live POS checkouts for other customers are never
+  // blocked and large stores never hit a single 30s transaction timeout.
+  const allCustomerRows = await prisma.customer.findMany({
+    where: { storeId: user.storeId },
+    select: { id: true },
+    orderBy: { id: 'asc' },
+  });
+  const totalCustomers = allCustomerRows.length;
 
-      const customers = await tx.customer.findMany({
-        where: { storeId: user.storeId },
-        select: {
-          id: true,
-          name: true,
-          creditBalance: true,
-          creditLimit: true,
-          sales: {
-            where: { storeId: user.storeId },
-            select: {
-              id: true,
-              subtotal: true,
-              discountAmount: true,
-              taxAmount: true,
-              totalAmount: true,
-              paidAmount: true,
-              changeAmount: true,
-              dueAmount: true,
-              paymentMethod: true,
-              paymentStatus: true,
-              status: true,
-              createdAt: true,
-              payments: {
-                where: { storeId: user.storeId, type: 'CHECKOUT', method: 'CREDIT' },
-                select: { amount: true },
+  let updatedCustomers = 0;
+  let updatedSales = 0;
+  let totalOutstandingCredit = 0;
+
+  const BATCH_SIZE = 10;
+  for (let offset = 0; offset < allCustomerRows.length; offset += BATCH_SIZE) {
+    const batchIds = allCustomerRows.slice(offset, offset + BATCH_SIZE).map((c) => c.id);
+    if (batchIds.length === 0) continue;
+
+    const batchTotals = await prisma.$transaction(
+      async (tx) => {
+        for (const cid of batchIds) {
+          await tx.$executeRaw`SELECT 1 FROM "Customer" WHERE "id" = ${cid} AND "storeId" = ${user.storeId} FOR UPDATE`;
+        }
+
+        const customers = await tx.customer.findMany({
+          where: { storeId: user.storeId, id: { in: batchIds } },
+          select: {
+            id: true,
+            name: true,
+            creditBalance: true,
+            creditLimit: true,
+            sales: {
+              where: {
+                storeId: user.storeId,
+                OR: [
+                  { paymentMethod: { in: ['CREDIT', 'SPLIT'] } },
+                  { dueAmount: { gt: 0 } },
+                  { payments: { some: { type: 'CHECKOUT', method: 'CREDIT' } } },
+                ],
               },
-              adjustments: {
-                where: { storeId: user.storeId },
-                select: { id: true, amount: true, createdAt: true },
-                orderBy: { createdAt: 'asc' },
+              select: {
+                id: true,
+                subtotal: true,
+                discountAmount: true,
+                taxAmount: true,
+                totalAmount: true,
+                paidAmount: true,
+                changeAmount: true,
+                dueAmount: true,
+                paymentMethod: true,
+                paymentStatus: true,
+                status: true,
+                createdAt: true,
+                payments: {
+                  where: { storeId: user.storeId, type: 'CHECKOUT', method: 'CREDIT' },
+                  select: { amount: true },
+                },
+                adjustments: {
+                  where: { storeId: user.storeId },
+                  select: { id: true, amount: true, createdAt: true },
+                  orderBy: { createdAt: 'asc' },
+                },
               },
+              orderBy: { createdAt: 'asc' },
             },
-            orderBy: { createdAt: 'asc' },
+            salePayments: {
+              where: { storeId: user.storeId, type: 'DEBT_REPAYMENT' },
+              select: { id: true, saleId: true, amount: true, createdAt: true },
+              orderBy: { createdAt: 'asc' },
+            },
           },
-          salePayments: {
-            where: { storeId: user.storeId, type: 'DEBT_REPAYMENT' },
-            select: { id: true, saleId: true, amount: true, createdAt: true },
-            orderBy: { createdAt: 'asc' },
-          },
-        },
-      });
+        });
 
-      let updatedCustomers = 0;
-      let updatedSales = 0;
-      let totalOutstandingCredit = 0;
+        let batchUpdatedCustomers = 0;
+        let batchUpdatedSales = 0;
+        let batchOutstandingCredit = 0;
 
-      for (const customer of customers) {
-        type ArEvent =
-          | { at: number; order: 0; kind: 'SALE'; saleId: string; origCredit: number }
-          | { at: number; order: 1; kind: 'REPAY'; saleId: string | null; amount: number }
-          | { at: number; order: 2; kind: 'ADJUST'; saleId: string; amount: number };
+        for (const customer of customers) {
+          type ArEvent =
+            | { at: number; order: 0; kind: 'SALE'; saleId: string; origCredit: number }
+            | { at: number; order: 1; kind: 'REPAY'; saleId: string | null; amount: number }
+            | { at: number; order: 2; kind: 'ADJUST'; saleId: string; amount: number };
 
-        const events: ArEvent[] = [];
-        const origCreditBySale = new Map<string, number>();
+          const events: ArEvent[] = [];
+          const origCreditBySale = new Map<string, number>();
 
-        for (const sale of customer.sales) {
-          const creditLegsSum = roundMoney(
-            sale.payments.reduce((sum, p) => sum + toNumber(p.amount), 0)
-          );
-          let origCredit = creditLegsSum;
-          if (origCredit <= 0) {
-            const origTotal = roundMoney(
-              Math.max(
-                0,
-                toNumber(sale.subtotal) - toNumber(sale.discountAmount) + toNumber(sale.taxAmount)
-              )
+          for (const sale of customer.sales) {
+            const creditLegsSum = roundMoney(
+              sale.payments.reduce((sum, p) => sum + toNumber(p.amount), 0)
             );
-            const netPaidAtCheckout = roundMoney(
-              Math.max(0, toNumber(sale.paidAmount) - toNumber(sale.changeAmount))
-            );
-            origCredit = roundMoney(Math.max(0, origTotal - netPaidAtCheckout));
-          }
-          origCreditBySale.set(sale.id, origCredit);
+            let origCredit = creditLegsSum;
+            if (origCredit <= 0) {
+              const origTotal = roundMoney(
+                Math.max(
+                  0,
+                  toNumber(sale.subtotal) - toNumber(sale.discountAmount) + toNumber(sale.taxAmount)
+                )
+              );
+              const netPaidAtCheckout = roundMoney(
+                Math.max(0, toNumber(sale.paidAmount) - toNumber(sale.changeAmount))
+              );
+              origCredit = roundMoney(Math.max(0, origTotal - netPaidAtCheckout));
+            }
+            origCreditBySale.set(sale.id, origCredit);
 
-          const isLegacyReversedWithoutAdj =
-            (sale.status === 'VOIDED' || sale.status === 'REFUNDED') &&
-            sale.adjustments.length === 0;
+            const isLegacyReversedWithoutAdj =
+              (sale.status === 'VOIDED' || sale.status === 'REFUNDED') &&
+              sale.adjustments.length === 0;
 
-          if (origCredit > 0 && !isLegacyReversedWithoutAdj) {
-            events.push({
-              at: sale.createdAt.getTime(),
-              order: 0,
-              kind: 'SALE',
-              saleId: sale.id,
-              origCredit,
-            });
-            for (const adj of sale.adjustments) {
-              const adjAmt = roundMoney(toNumber(adj.amount));
-              if (adjAmt > 0) {
-                events.push({
-                  at: adj.createdAt.getTime(),
-                  order: 2,
-                  kind: 'ADJUST',
-                  saleId: sale.id,
-                  amount: adjAmt,
-                });
+            if (origCredit > 0 && !isLegacyReversedWithoutAdj) {
+              events.push({
+                at: sale.createdAt.getTime(),
+                order: 0,
+                kind: 'SALE',
+                saleId: sale.id,
+                origCredit,
+              });
+              for (const adj of sale.adjustments) {
+                const adjAmt = roundMoney(toNumber(adj.amount));
+                if (adjAmt > 0) {
+                  events.push({
+                    at: adj.createdAt.getTime(),
+                    order: 2,
+                    kind: 'ADJUST',
+                    saleId: sale.id,
+                    amount: adjAmt,
+                  });
+                }
               }
             }
           }
-        }
 
-        for (const rep of customer.salePayments) {
-          const amt = roundMoney(toNumber(rep.amount));
-          if (amt > 0) {
-            events.push({
-              at: rep.createdAt.getTime(),
-              order: 1,
-              kind: 'REPAY',
-              saleId: rep.saleId ?? null,
-              amount: amt,
-            });
+          for (const rep of customer.salePayments) {
+            const amt = roundMoney(toNumber(rep.amount));
+            if (amt > 0) {
+              events.push({
+                at: rep.createdAt.getTime(),
+                order: 1,
+                kind: 'REPAY',
+                saleId: rep.saleId ?? null,
+                amount: amt,
+              });
+            }
           }
-        }
 
-        events.sort((a, b) => a.at - b.at || a.order - b.order);
+          events.sort((a, b) => a.at - b.at || a.order - b.order);
 
-        const openSaleIds: string[] = [];
-        const saleDueMap = new Map<string, number>();
-        const saleRepaidMap = new Map<string, number>();
+          const openSaleIds: string[] = [];
+          const saleDueMap = new Map<string, number>();
+          const saleRepaidMap = new Map<string, number>();
 
-        for (const ev of events) {
-          if (ev.kind === 'SALE') {
-            openSaleIds.push(ev.saleId);
-            saleDueMap.set(ev.saleId, ev.origCredit);
-          } else if (ev.kind === 'REPAY') {
-            let rem = ev.amount;
-            if (ev.saleId) {
-              const linkedDue = saleDueMap.get(ev.saleId) ?? 0;
-              if (linkedDue > 0) {
-                const applied = roundMoney(Math.min(linkedDue, rem));
-                saleDueMap.set(ev.saleId, roundMoney(Math.max(0, linkedDue - applied)));
-                saleRepaidMap.set(
-                  ev.saleId,
-                  roundMoney((saleRepaidMap.get(ev.saleId) ?? 0) + applied)
-                );
+          for (const ev of events) {
+            if (ev.kind === 'SALE') {
+              openSaleIds.push(ev.saleId);
+              saleDueMap.set(ev.saleId, ev.origCredit);
+            } else if (ev.kind === 'REPAY') {
+              let rem = ev.amount;
+              if (ev.saleId) {
+                const linkedDue = saleDueMap.get(ev.saleId) ?? 0;
+                if (linkedDue > 0) {
+                  const applied = roundMoney(Math.min(linkedDue, rem));
+                  saleDueMap.set(ev.saleId, roundMoney(Math.max(0, linkedDue - applied)));
+                  saleRepaidMap.set(
+                    ev.saleId,
+                    roundMoney((saleRepaidMap.get(ev.saleId) ?? 0) + applied)
+                  );
+                  rem = roundMoney(rem - applied);
+                }
+              }
+              for (const sid of openSaleIds) {
+                if (rem <= 0) break;
+                const due = saleDueMap.get(sid) ?? 0;
+                if (due <= 0) continue;
+                const applied = roundMoney(Math.min(due, rem));
+                saleDueMap.set(sid, roundMoney(Math.max(0, due - applied)));
+                saleRepaidMap.set(sid, roundMoney((saleRepaidMap.get(sid) ?? 0) + applied));
                 rem = roundMoney(rem - applied);
               }
+            } else if (ev.kind === 'ADJUST') {
+              const due = saleDueMap.get(ev.saleId) ?? 0;
+              if (due > 0) {
+                const debtReduction = roundMoney(Math.min(due, ev.amount));
+                saleDueMap.set(ev.saleId, roundMoney(Math.max(0, due - debtReduction)));
+              }
             }
-            for (const sid of openSaleIds) {
-              if (rem <= 0) break;
-              const due = saleDueMap.get(sid) ?? 0;
-              if (due <= 0) continue;
-              const applied = roundMoney(Math.min(due, rem));
-              saleDueMap.set(sid, roundMoney(Math.max(0, due - applied)));
-              saleRepaidMap.set(sid, roundMoney((saleRepaidMap.get(sid) ?? 0) + applied));
-              rem = roundMoney(rem - applied);
+          }
+
+          const currentBalance = roundMoney(toNumber(customer.creditBalance));
+          const storedSaleDueTotal = roundMoney(
+            customer.sales.reduce((sum, s) => sum + Math.max(0, toNumber(s.dueAmount)), 0)
+          );
+          const impliedOpeningBalance = Math.max(
+            0,
+            roundMoney(currentBalance - storedSaleDueTotal)
+          );
+
+          let expectedSaleDueTotal = 0;
+          for (const sale of customer.sales) {
+            const isActive = sale.status === 'COMPLETED' || sale.status === 'PARTIALLY_REFUNDED';
+            const expectedDue = isActive ? roundMoney(saleDueMap.get(sale.id) ?? 0) : 0;
+            expectedSaleDueTotal = roundMoney(expectedSaleDueTotal + expectedDue);
+
+            if (isActive) {
+              const origCredit = origCreditBySale.get(sale.id) ?? 0;
+              const repaidOnSale = saleRepaidMap.get(sale.id) ?? 0;
+              const netUpfront = roundMoney(
+                Math.max(0, toNumber(sale.paidAmount) - toNumber(sale.changeAmount))
+              );
+              const expectedPaymentStatus =
+                expectedDue <= 0
+                  ? 'PAID'
+                  : netUpfront > 0 || repaidOnSale > 0
+                    ? 'PARTIAL'
+                    : 'PENDING';
+
+              const currentDue = roundMoney(toNumber(sale.dueAmount));
+              if (
+                Math.abs(currentDue - expectedDue) > 0.009 ||
+                (origCredit > 0 && sale.paymentStatus !== expectedPaymentStatus)
+              ) {
+                await tx.sale.update({
+                  where: { id: sale.id },
+                  data: {
+                    dueAmount: expectedDue,
+                    paymentStatus: expectedPaymentStatus,
+                  },
+                });
+                batchUpdatedSales += 1;
+              }
+            } else {
+              const origCredit = origCreditBySale.get(sale.id) ?? 0;
+              const currentDue = roundMoney(toNumber(sale.dueAmount));
+              if (currentDue > 0.009 || (origCredit > 0 && sale.paymentStatus !== 'REVERSED')) {
+                await tx.sale.update({
+                  where: { id: sale.id },
+                  data: {
+                    dueAmount: 0,
+                    paymentStatus: 'REVERSED',
+                  },
+                });
+                batchUpdatedSales += 1;
+              }
             }
-          } else if (ev.kind === 'ADJUST') {
-            const due = saleDueMap.get(ev.saleId) ?? 0;
-            if (due > 0) {
-              const debtReduction = roundMoney(Math.min(due, ev.amount));
-              saleDueMap.set(ev.saleId, roundMoney(Math.max(0, due - debtReduction)));
-            }
+          }
+
+          const trueCreditBalance =
+            customer.sales.length === 0
+              ? Math.max(0, currentBalance)
+              : roundMoney(impliedOpeningBalance + expectedSaleDueTotal);
+
+          batchOutstandingCredit = roundMoney(batchOutstandingCredit + trueCreditBalance);
+
+          const hasZeroLimitBug =
+            customer.creditLimit !== null && toNumber(customer.creditLimit) === 0;
+
+          if (Math.abs(currentBalance - trueCreditBalance) > 0.009 || hasZeroLimitBug) {
+            await tx.customer.update({
+              where: { id: customer.id },
+              data: {
+                creditBalance: trueCreditBalance,
+                ...(hasZeroLimitBug && { creditLimit: null }),
+              },
+            });
+            batchUpdatedCustomers += 1;
           }
         }
 
-        const currentBalance = roundMoney(toNumber(customer.creditBalance));
-        const storedSaleDueTotal = roundMoney(
-          customer.sales.reduce((sum, s) => sum + Math.max(0, toNumber(s.dueAmount)), 0)
-        );
-        // Preserve migrated/unlinked opening balances that exist outside POS Sale rows
-        const impliedOpeningBalance = Math.max(
-          0,
-          roundMoney(currentBalance - storedSaleDueTotal)
-        );
+        return { batchUpdatedCustomers, batchUpdatedSales, batchOutstandingCredit };
+      },
+      { maxWait: 10_000, timeout: 15_000 }
+    );
 
-        let expectedSaleDueTotal = 0;
-        for (const sale of customer.sales) {
-          const isActive = sale.status === 'COMPLETED' || sale.status === 'PARTIALLY_REFUNDED';
-          const expectedDue = isActive ? roundMoney(saleDueMap.get(sale.id) ?? 0) : 0;
-          expectedSaleDueTotal = roundMoney(expectedSaleDueTotal + expectedDue);
+    updatedCustomers += batchTotals.batchUpdatedCustomers;
+    updatedSales += batchTotals.batchUpdatedSales;
+    totalOutstandingCredit = roundMoney(totalOutstandingCredit + batchTotals.batchOutstandingCredit);
+  }
 
-          if (isActive) {
-            const origCredit = origCreditBySale.get(sale.id) ?? 0;
-            const repaidOnSale = saleRepaidMap.get(sale.id) ?? 0;
-            const netUpfront = roundMoney(
-              Math.max(0, toNumber(sale.paidAmount) - toNumber(sale.changeAmount))
-            );
-            const expectedPaymentStatus =
-              expectedDue <= 0
-                ? 'PAID'
-                : netUpfront > 0 || repaidOnSale > 0
-                  ? 'PARTIAL'
-                  : 'PENDING';
-
-            const currentDue = roundMoney(toNumber(sale.dueAmount));
-            if (
-              Math.abs(currentDue - expectedDue) > 0.009 ||
-              (origCredit > 0 && sale.paymentStatus !== expectedPaymentStatus)
-            ) {
-              await tx.sale.update({
-                where: { id: sale.id },
-                data: {
-                  dueAmount: expectedDue,
-                  paymentStatus: expectedPaymentStatus,
-                },
-              });
-              updatedSales += 1;
-            }
-          } else {
-            const origCredit = origCreditBySale.get(sale.id) ?? 0;
-            const currentDue = roundMoney(toNumber(sale.dueAmount));
-            if (currentDue > 0.009 || (origCredit > 0 && sale.paymentStatus !== 'REVERSED')) {
-              await tx.sale.update({
-                where: { id: sale.id },
-                data: {
-                  dueAmount: 0,
-                  paymentStatus: 'REVERSED',
-                },
-              });
-              updatedSales += 1;
-            }
-          }
-        }
-
-        const trueCreditBalance =
-          customer.sales.length === 0
-            ? Math.max(0, currentBalance)
-            : roundMoney(impliedOpeningBalance + expectedSaleDueTotal);
-
-        totalOutstandingCredit = roundMoney(totalOutstandingCredit + trueCreditBalance);
-
-        const hasZeroLimitBug =
-          customer.creditLimit !== null && toNumber(customer.creditLimit) === 0;
-
-        if (Math.abs(currentBalance - trueCreditBalance) > 0.009 || hasZeroLimitBug) {
-          await tx.customer.update({
-            where: { id: customer.id },
-            data: {
-              creditBalance: trueCreditBalance,
-              ...(hasZeroLimitBug && { creditLimit: null }),
-            },
-          });
-          updatedCustomers += 1;
-        }
-      }
-
-      await logAudit(
-        {
-          storeId: user.storeId,
-          userId: user.id,
-          action: 'CUSTOMER_CREDIT_RECONCILED',
-          entityType: 'CUSTOMER',
-          summary: `Reconciled credit balances across ${customers.length} customer(s): ${updatedCustomers} updated, ${updatedSales} sale(s) synced, total receivable ${totalOutstandingCredit} K`,
-          metadata: {
-            totalCustomers: customers.length,
-            updatedCustomers,
-            updatedSales,
-            totalOutstandingCredit,
-          },
-        },
-        tx
-      );
-
-      return {
-        totalCustomers: customers.length,
-        updatedCustomers,
-        updatedSales,
-        totalOutstandingCredit,
-      };
+  await logAudit({
+    storeId: user.storeId,
+    userId: user.id,
+    action: 'CUSTOMER_CREDIT_RECONCILED',
+    entityType: 'CUSTOMER',
+    summary: `Reconciled credit balances across ${totalCustomers} customer(s): ${updatedCustomers} updated, ${updatedSales} sale(s) synced, total receivable ${totalOutstandingCredit} K`,
+    metadata: {
+      totalCustomers,
+      updatedCustomers,
+      updatedSales,
+      totalOutstandingCredit,
     },
-    { maxWait: 10_000, timeout: 30_000 }
-  );
+  });
+
+  return {
+    totalCustomers,
+    updatedCustomers,
+    updatedSales,
+    totalOutstandingCredit,
+  };
 }

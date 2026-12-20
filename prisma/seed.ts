@@ -9,11 +9,37 @@ import {
 const prisma = new PrismaClient();
 
 async function main() {
-  // Production safety guard
+  // Production & remote database safety guard (C-7)
   if (process.env.NODE_ENV === 'production' || process.env.TALLYMM_ALLOW_DEMO_SEED !== 'true') {
     console.error('⛔ DANGER: Seed script should NOT run in production!');
-    console.error('   This will DELETE all data. Set NODE_ENV to something else if you really mean it.');
+    console.error('   This will DELETE all data. Set TALLYMM_ALLOW_DEMO_SEED=true on a local dev DB only.');
     process.exit(1);
+  }
+
+  const rawDbUrl = process.env.DATABASE_URL || '';
+  let parsedDbHost = '';
+  try {
+    parsedDbHost = new URL(rawDbUrl).hostname.toLowerCase();
+  } catch {
+    console.error('⛔ DANGER: DATABASE_URL is missing or invalid. Refusing to seed.');
+    process.exit(1);
+  }
+  const isLocalHost =
+    parsedDbHost === 'localhost' || parsedDbHost === '127.0.0.1' || parsedDbHost === '::1';
+  if (!isLocalHost) {
+    const confirmHost = (process.env.TALLYMM_CONFIRM_DB_HOST || '').trim().toLowerCase();
+    if (
+      process.env.TALLYMM_ALLOW_REMOTE_DEMO_SEED !== 'true' ||
+      confirmHost !== parsedDbHost
+    ) {
+      console.error(
+        `⛔ DANGER: Refusing to run destructive demo seed against remote host "${parsedDbHost}".`
+      );
+      console.error(
+        '   Use a local PostgreSQL DB, or explicitly set TALLYMM_ALLOW_REMOTE_DEMO_SEED=true and TALLYMM_CONFIRM_DB_HOST=<exact hostname>.'
+      );
+      process.exit(1);
+    }
   }
 
   const seedPassword = process.env.TALLYMM_SEED_PASSWORD;
@@ -21,29 +47,47 @@ async function main() {
     throw new Error('TALLYMM_SEED_PASSWORD must be 8-256 characters and contain a letter and number.');
   }
 
-  console.log('🌱 Seeding TallyMM database (DEMO DATA ONLY)...');
+  console.log(`🌱 Seeding TallyMM database on ${parsedDbHost} (DEMO DATA ONLY)...`);
 
-  // Clean existing data
-  await prisma.dataMigrationAudit.deleteMany();
-  await prisma.cashDrawerMovement.deleteMany();
-  await prisma.saleAdjustment.deleteMany();
-  await prisma.salePayment.deleteMany();
-  await prisma.shift.deleteMany();
-  await prisma.saleItem.deleteMany();
-  await prisma.sale.deleteMany();
-  await prisma.stockMovement.deleteMany();
-  await prisma.expense.deleteMany();
-  await prisma.productUnit.deleteMany();
-  await prisma.product.deleteMany();
-  await prisma.category.deleteMany();
-  await prisma.customer.deleteMany();
-  await prisma.storeMember.deleteMany();
-  await prisma.storeRole.deleteMany();
-  await prisma.settings.deleteMany();
-  await prisma.invoiceCounter.deleteMany();
-  await prisma.store.deleteMany();
-  await prisma.user.deleteMany();
-  await prisma.rateLimitBucket.deleteMany();
+  // Clean existing data atomically inside a single transaction (child -> parent order)
+  await prisma.$transaction(async (tx) => {
+    await tx.quotationItem.deleteMany();
+    await tx.quotation.deleteMany();
+    await tx.stocktakeItem.deleteMany();
+    await tx.stocktakeSession.deleteMany();
+    await tx.saleAdjustment.deleteMany();
+    await tx.salePayment.deleteMany();
+    await tx.saleItem.deleteMany();
+    await tx.cashDrawerMovement.deleteMany();
+    await tx.stockMovement.deleteMany();
+    await tx.sale.deleteMany();
+    await tx.shift.deleteMany();
+    await tx.purchaseItem.deleteMany();
+    await tx.supplierPayment.deleteMany();
+    await tx.purchaseOrder.deleteMany();
+    await tx.promotion.deleteMany();
+    await tx.expense.deleteMany();
+    await tx.productUnit.deleteMany();
+    await tx.product.deleteMany();
+    await tx.category.deleteMany();
+    await tx.customer.deleteMany();
+    await tx.supplier.deleteMany();
+    await tx.auditLog.deleteMany();
+    await tx.storeFeedback.deleteMany();
+    await tx.subscriptionInvoice.deleteMany();
+    await tx.subscriptionRequest.deleteMany();
+    await tx.voucherCode.deleteMany();
+    await tx.platformAuditLog.deleteMany();
+    await tx.dataMigrationAudit.deleteMany();
+    await tx.settings.deleteMany();
+    await tx.invoiceCounter.deleteMany();
+    await tx.storeMember.deleteMany();
+    await tx.storeRole.deleteMany();
+    await tx.store.deleteMany();
+    await tx.user.deleteMany();
+    await tx.verificationToken.deleteMany();
+    await tx.rateLimitBucket.deleteMany();
+  }, { timeout: 30_000 });
 
   // Seed PlanConfig & PlatformConfig
   await prisma.planConfig.upsert({

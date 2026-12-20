@@ -458,7 +458,7 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
                           failedAt: new Date().toISOString(),
                         },
                         ...curr.failedSales.filter((f) => f.clientSaleId !== item.clientSaleId),
-                      ].slice(0, 50),
+                      ],
                     }));
                     failed += 1;
                     if (!stillActive) break;
@@ -509,7 +509,7 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
                         failedAt: new Date().toISOString(),
                       },
                       ...curr.failedSales.filter((f) => f.clientSaleId !== item.clientSaleId),
-                    ].slice(0, 50),
+                    ],
                   }));
                   failed += 1;
                   if (!stillActive) break;

@@ -34,6 +34,7 @@ interface AdminSlipRow {
   transactionRef: string;
   payerPhone: string | null;
   slipImage: string | null;
+  hasSlipImage?: boolean;
   notes: string | null;
   status: string;
   reviewNote: string | null;
@@ -61,6 +62,34 @@ export function AdminSlipsTab({ onSlipReviewed }: AdminSlipsTabProps) {
   const [rejectTarget, setRejectTarget] = useState<AdminSlipRow | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
+  const [loadingSlipId, setLoadingSlipId] = useState<string | null>(null);
+  const [slipCache, setSlipCache] = useState<Record<string, string>>({});
+
+  async function handleViewSlip(s: AdminSlipRow) {
+    const title = `${s.storeName} — ${s.paymentProvider} (${s.transactionRef}) • ${formatCurrency(s.amountMmk)}`;
+    const existing = s.slipImage || slipCache[s.id];
+    if (existing) {
+      setPreviewImage({ src: existing, title });
+      return;
+    }
+    setLoadingSlipId(s.id);
+    try {
+      const res = await fetch(`/api/admin/slips/${encodeURIComponent(s.id)}/slip`, {
+        cache: 'no-store',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.slipImage) {
+        addToast(json.error || t('Failed to load payment slip image', 'Slip ပုံဖတ်မရပါ'), 'error');
+        return;
+      }
+      setSlipCache((prev) => ({ ...prev, [s.id]: json.slipImage }));
+      setPreviewImage({ src: json.slipImage, title });
+    } catch {
+      addToast(t('Network error loading payment slip', 'ကွန်ရက်ချို့ယွင်းမှု ဖြစ်ပွားပါသည်'), 'error');
+    } finally {
+      setLoadingSlipId(null);
+    }
+  }
 
   const fetchSlips = useCallback(async () => {
     setLoading(true);
@@ -245,20 +274,18 @@ export function AdminSlipsTab({ onSlipReviewed }: AdminSlipsTabProps) {
                         {s.notes && <div style={{ color: 'var(--text-muted)' }}>{s.notes}</div>}
                       </td>
                       <td>
-                        {s.slipImage ? (
+                        {s.hasSlipImage || s.slipImage ? (
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
-                            onClick={() =>
-                              setPreviewImage({
-                                src: s.slipImage!,
-                                title: `${s.storeName} — ${s.paymentProvider} (${s.transactionRef}) • ${formatCurrency(s.amountMmk)}`,
-                              })
-                            }
+                            disabled={loadingSlipId === s.id}
+                            onClick={() => void handleViewSlip(s)}
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                           >
                             <ZoomIn size={13} />
-                            {t('View Slip', 'ကြည့်မည်')}
+                            {loadingSlipId === s.id
+                              ? t('Loading...', 'ဖွင့်နေ...')
+                              : t('View Slip', 'ကြည့်မည်')}
                           </button>
                         ) : (
                           <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>—</span>

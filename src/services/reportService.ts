@@ -121,14 +121,14 @@ export async function generateSalesAndProfitReport(
     throw new ApiError('Date range cannot exceed 366 days', 400);
   }
 
-  const activeStatuses = ['COMPLETED', 'PARTIALLY_REFUNDED'];
-
   // Single parallel round-trip (take 10001 to enforce the 10,000-row cap without an extra COUNT query)
-  const [sales, expenses, crossPeriodRefundAgg] = await Promise.all([
+  // B-6: Fetch all sales created in [start, end] (including those refunded AFTER `end`) plus
+  // cross-period adjustments created inside [start, end] for earlier sales so closed periods
+  // never mutate retroactively and refund periods accurately reflect cross-period refund impact.
+  const [rawSales, expenses, crossPeriodAdjustments] = await Promise.all([
     prisma.sale.findMany({
       where: {
         storeId,
-        status: { in: activeStatuses },
         createdAt: { gte: start, lte: end },
       },
       include: {
@@ -137,7 +137,7 @@ export async function generateSalesAndProfitReport(
           select: { method: true, amount: true },
         },
         adjustments: {
-          select: { amount: true, paymentMethod: true },
+          select: { amount: true, paymentMethod: true, createdAt: true },
         },
         items: {
           select: {
@@ -177,63 +177,158 @@ export async function generateSalesAndProfitReport(
         category: true,
       },
     }),
-    prisma.saleAdjustment.aggregate({
+    prisma.saleAdjustment.findMany({
       where: {
         storeId,
         createdAt: { gte: start, lte: end },
         sale: { createdAt: { lt: start } },
       },
-      _sum: { amount: true },
-      _count: { _all: true },
+      select: {
+        amount: true,
+        createdAt: true,
+        sale: {
+          select: {
+            subtotal: true,
+            discountAmount: true,
+            taxAmount: true,
+            items: {
+              select: {
+                quantity: true,
+                costPrice: true,
+              },
+            },
+          },
+        },
+      },
     }),
   ]);
 
-  if (sales.length > 10000) {
+  if (rawSales.length > 10000) {
     throw new ApiError('Report is too large. Narrow the date range.', 400);
   }
 
-  /** Compute net revenue excluding pro-rated sales tax so tax is never counted as Gross/Net Profit. */
-  const getSaleNetExTax = (sale: (typeof sales)[number]): number => {
-    const netTotal = toNumber(sale.totalAmount);
-    const origTax = toNumber(sale.taxAmount);
-    if (origTax <= 0 || netTotal <= 0) return netTotal;
-    const origTotal = Math.max(
-      netTotal,
-      toNumber(sale.subtotal) - toNumber(sale.discountAmount) + origTax
-    );
-    const proRatedTax = origTotal > 0 ? (origTax * netTotal) / origTotal : origTax;
-    return Math.max(0, netTotal - proRatedTax);
-  };
+  // Reconstruct each in-period sale's revenue, COGS & active adjustments as of `end`
+  // so refunds occurring in a LATER period never retroactively rewrite this period's P&L (B-6).
+  const periodSales = rawSales
+    .map((sale) => {
+      const inPeriodAdjs = (sale.adjustments || []).filter(
+        (a) => a.createdAt.getTime() <= end.getTime()
+      );
+      const hasPostPeriodAdj = (sale.adjustments || []).some(
+        (a) => a.createdAt.getTime() > end.getTime()
+      );
+      const origTotal = Math.max(
+        0,
+        toNumber(sale.subtotal) - toNumber(sale.discountAmount) + toNumber(sale.taxAmount)
+      );
 
-  const totalRevenue = sales.reduce((sum, s) => sum + toNumber(s.totalAmount), 0);
-  const totalRevenueExTax = sales.reduce((sum, s) => sum + getSaleNetExTax(s), 0);
+      let effectiveRevenue: number;
+      let effectiveCost: number;
+      let itemKeepScale: number;
+
+      if (!hasPostPeriodAdj) {
+        if (sale.status === 'VOIDED' || sale.status === 'REFUNDED') {
+          return null;
+        }
+        effectiveRevenue = toNumber(sale.totalAmount);
+        effectiveCost = sale.items.reduce((itemSum, item) => {
+          const netQty = Math.max(
+            0,
+            toNumber(item.quantity) -
+              toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
+          );
+          return itemSum + toNumber(item.costPrice) * netQty;
+        }, 0);
+        itemKeepScale = 1;
+      } else {
+        const inPeriodAdjSum = inPeriodAdjs.reduce((s, a) => s + toNumber(a.amount), 0);
+        effectiveRevenue = Math.max(0, origTotal - inPeriodAdjSum);
+        if (effectiveRevenue <= 0) {
+          return null;
+        }
+        itemKeepScale = origTotal > 0 ? Math.min(1, effectiveRevenue / origTotal) : 0;
+        effectiveCost =
+          sale.items.reduce(
+            (itemSum, item) => itemSum + toNumber(item.costPrice) * toNumber(item.quantity),
+            0
+          ) * itemKeepScale;
+      }
+
+      const origTax = toNumber(sale.taxAmount);
+      const effectiveTax =
+        origTax > 0 && effectiveRevenue > 0 && origTotal > 0
+          ? (origTax * effectiveRevenue) / Math.max(origTotal, effectiveRevenue)
+          : 0;
+      const effectiveRevenueExTax = Math.max(0, effectiveRevenue - effectiveTax);
+
+      return {
+        sale,
+        inPeriodAdjs,
+        hasPostPeriodAdj,
+        effectiveRevenue,
+        effectiveRevenueExTax,
+        effectiveTax,
+        effectiveCost,
+        itemKeepScale,
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+  // Compute cross-period refund impact (adjustments recorded in THIS period for sales from BEFORE `start`)
+  let crossPeriodRefundAmount = 0;
+  let crossPeriodRefundExTax = 0;
+  let crossPeriodCostRestored = 0;
+  const crossPeriodDailyImpact = new Map<string, { revenue: number; profit: number }>();
+
+  for (const adj of crossPeriodAdjustments) {
+    const adjAmt = toNumber(adj.amount);
+    if (adjAmt <= 0) continue;
+    crossPeriodRefundAmount += adjAmt;
+
+    const origTotal = Math.max(
+      adjAmt,
+      toNumber(adj.sale.subtotal) - toNumber(adj.sale.discountAmount) + toNumber(adj.sale.taxAmount)
+    );
+    const origTax = toNumber(adj.sale.taxAmount);
+    const adjTax = origTax > 0 && origTotal > 0 ? (origTax * adjAmt) / origTotal : 0;
+    const adjExTax = Math.max(0, adjAmt - adjTax);
+    const origSaleCost = adj.sale.items.reduce(
+      (s, i) => s + toNumber(i.costPrice) * toNumber(i.quantity),
+      0
+    );
+    const adjCostRestored = origTotal > 0 ? (origSaleCost * adjAmt) / origTotal : 0;
+
+    crossPeriodRefundExTax += adjExTax;
+    crossPeriodCostRestored += adjCostRestored;
+
+    const adjDateKey = getMyanmarDateKey(adj.createdAt);
+    const prevDay = crossPeriodDailyImpact.get(adjDateKey) || { revenue: 0, profit: 0 };
+    prevDay.revenue += adjAmt;
+    prevDay.profit += adjExTax - adjCostRestored;
+    crossPeriodDailyImpact.set(adjDateKey, prevDay);
+  }
+
+  const grossPeriodRevenue = periodSales.reduce((sum, e) => sum + e.effectiveRevenue, 0);
+  const grossPeriodRevenueExTax = periodSales.reduce((sum, e) => sum + e.effectiveRevenueExTax, 0);
+  const grossPeriodCost = periodSales.reduce((sum, e) => sum + e.effectiveCost, 0);
+
+  const totalRevenue = grossPeriodRevenue - crossPeriodRefundAmount;
+  const totalRevenueExTax = grossPeriodRevenueExTax - crossPeriodRefundExTax;
   const totalTax = Math.max(0, totalRevenue - totalRevenueExTax);
-  const totalCost = sales.reduce(
-    (sum, s) =>
-      sum +
-      s.items.reduce((itemSum, item) => {
-        const netQty = Math.max(
-          0,
-          toNumber(item.quantity) -
-            toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
-        );
-        return itemSum + toNumber(item.costPrice) * netQty;
-      }, 0),
-    0
-  );
+  const totalCost = Math.max(0, grossPeriodCost - crossPeriodCostRestored);
   const totalProfit = totalRevenueExTax - totalCost;
   const totalExpenses = expenses.reduce((sum, e) => sum + toNumber(e.amount), 0);
   const netProfit = totalProfit - totalExpenses;
-  const totalSalesCount = sales.length;
-  const averageSaleValue = totalSalesCount > 0 ? totalRevenue / totalSalesCount : 0;
+  const totalSalesCount = periodSales.length;
+  const averageSaleValue = totalSalesCount > 0 ? grossPeriodRevenue / totalSalesCount : 0;
 
   const dailyMap = new Map<
     string,
     { revenue: number; count: number; profit: number; expenses: number; netProfit: number }
   >();
 
-  for (const sale of sales) {
-    const dateKey = getMyanmarDateKey(sale.createdAt);
+  for (const entry of periodSales) {
+    const dateKey = getMyanmarDateKey(entry.sale.createdAt);
     const existing = dailyMap.get(dateKey) || {
       revenue: 0,
       count: 0,
@@ -241,19 +336,25 @@ export async function generateSalesAndProfitReport(
       expenses: 0,
       netProfit: 0,
     };
-    const saleCost = sale.items.reduce((sum, item) => {
-      const netQty = Math.max(
-        0,
-        toNumber(item.quantity) -
-          toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
-      );
-      return sum + toNumber(item.costPrice) * netQty;
-    }, 0);
-    const saleGrossProfit = getSaleNetExTax(sale) - saleCost;
-    existing.revenue += toNumber(sale.totalAmount);
+    const saleGrossProfit = entry.effectiveRevenueExTax - entry.effectiveCost;
+    existing.revenue += entry.effectiveRevenue;
     existing.count += 1;
     existing.profit += saleGrossProfit;
     existing.netProfit += saleGrossProfit;
+    dailyMap.set(dateKey, existing);
+  }
+
+  for (const [dateKey, impact] of crossPeriodDailyImpact.entries()) {
+    const existing = dailyMap.get(dateKey) || {
+      revenue: 0,
+      count: 0,
+      profit: 0,
+      expenses: 0,
+      netProfit: 0,
+    };
+    existing.revenue -= impact.revenue;
+    existing.profit -= impact.profit;
+    existing.netProfit -= impact.profit;
     dailyMap.set(dateKey, existing);
   }
 
@@ -302,18 +403,18 @@ export async function generateSalesAndProfitReport(
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
 
-  // Aggregate payment breakdown per sale so partial refunds never depend on sale order
-  // and paymentBreakdown always reconciles with summary.totalRevenue.
+  // Aggregate payment breakdown per sale using ONLY in-period adjustments
   const paymentMap = new Map<string, { count: number; amount: number }>();
-  for (const sale of sales) {
+  for (const entry of periodSales) {
+    const { sale, inPeriodAdjs, effectiveRevenue } = entry;
     const netLegs = computeNetSalePaymentLegs(
       sale.paymentMethod,
-      toNumber(sale.totalAmount),
+      effectiveRevenue,
       (sale.payments || []).map((leg) => ({
         method: leg.method,
         amount: toNumber(leg.amount),
       })),
-      (sale.adjustments || []).map((adj) => ({
+      inPeriodAdjs.map((adj) => ({
         amount: toNumber(adj.amount),
         paymentMethod: adj.paymentMethod,
       }))
@@ -350,26 +451,30 @@ export async function generateSalesAndProfitReport(
     }
   >();
 
-  for (const sale of sales) {
-    const saleNetExTax = getSaleNetExTax(sale);
+  for (const entry of periodSales) {
+    const { sale, hasPostPeriodAdj, effectiveRevenueExTax, itemKeepScale } = entry;
     const saleItemsNetTotal = sale.items.reduce((sum, item) => {
       const origQty = toNumber(item.quantity);
-      const netQty = Math.max(
-        0,
-        origQty - toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
-      );
+      const netQty = hasPostPeriodAdj
+        ? origQty * itemKeepScale
+        : Math.max(
+            0,
+            origQty - toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
+          );
       const ratio = origQty > 0 ? netQty / origQty : 0;
       return sum + toNumber(item.total) * ratio;
     }, 0);
     // Scale factor allocates cart/promotion/loyalty discounts proportionally across sold items
-    const orderScale = saleItemsNetTotal > 0 ? saleNetExTax / saleItemsNetTotal : 1;
+    const orderScale = saleItemsNetTotal > 0 ? effectiveRevenueExTax / saleItemsNetTotal : 1;
 
     for (const item of sale.items) {
       const origQty = toNumber(item.quantity);
-      const netQty = Math.max(
-        0,
-        origQty - toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
-      );
+      const netQty = hasPostPeriodAdj
+        ? origQty * itemKeepScale
+        : Math.max(
+            0,
+            origQty - toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
+          );
       if (netQty <= 0) continue;
       const ratio = origQty > 0 ? netQty / origQty : 1;
       const baseUnits = netQty * (toNumber(item.unitFactor) || 1);
@@ -406,25 +511,29 @@ export async function generateSalesAndProfitReport(
     { name: string; nameMm: string | null; revenue: number; count: number }
   >();
 
-  for (const sale of sales) {
-    const saleNetExTax = getSaleNetExTax(sale);
+  for (const entry of periodSales) {
+    const { sale, hasPostPeriodAdj, effectiveRevenueExTax, itemKeepScale } = entry;
     const saleItemsNetTotal = sale.items.reduce((sum, item) => {
       const origQty = toNumber(item.quantity);
-      const netQty = Math.max(
-        0,
-        origQty - toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
-      );
+      const netQty = hasPostPeriodAdj
+        ? origQty * itemKeepScale
+        : Math.max(
+            0,
+            origQty - toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
+          );
       const ratio = origQty > 0 ? netQty / origQty : 0;
       return sum + toNumber(item.total) * ratio;
     }, 0);
-    const orderScale = saleItemsNetTotal > 0 ? saleNetExTax / saleItemsNetTotal : 1;
+    const orderScale = saleItemsNetTotal > 0 ? effectiveRevenueExTax / saleItemsNetTotal : 1;
 
     for (const item of sale.items) {
       const origQty = toNumber(item.quantity);
-      const netQty = Math.max(
-        0,
-        origQty - toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
-      );
+      const netQty = hasPostPeriodAdj
+        ? origQty * itemKeepScale
+        : Math.max(
+            0,
+            origQty - toNumber((item as { refundedQuantity?: unknown }).refundedQuantity)
+          );
       if (netQty <= 0) continue;
       const ratio = origQty > 0 ? netQty / origQty : 1;
       const baseUnits = netQty * (toNumber(item.unitFactor) || 1);
@@ -456,11 +565,11 @@ export async function generateSalesAndProfitReport(
     hourlyMap.set(h, { count: 0, revenue: 0 });
   }
 
-  for (const sale of sales) {
-    const hour = getMyanmarHour(sale.createdAt);
+  for (const entry of periodSales) {
+    const hour = getMyanmarHour(entry.sale.createdAt);
     const existing = hourlyMap.get(hour)!;
     existing.count += 1;
-    existing.revenue += toNumber(sale.totalAmount);
+    existing.revenue += entry.effectiveRevenue;
   }
 
   const hourlyDistribution = Array.from(hourlyMap.entries())
@@ -482,8 +591,8 @@ export async function generateSalesAndProfitReport(
       netProfit: Math.round(netProfit),
       totalSalesCount,
       averageSaleValue: Math.round(averageSaleValue),
-      crossPeriodRefundCount: crossPeriodRefundAgg._count._all,
-      crossPeriodRefundAmount: Math.round(toNumber(crossPeriodRefundAgg._sum.amount)),
+      crossPeriodRefundCount: crossPeriodAdjustments.length,
+      crossPeriodRefundAmount: Math.round(crossPeriodRefundAmount),
     },
     dailySales,
     paymentBreakdown,

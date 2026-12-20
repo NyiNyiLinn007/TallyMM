@@ -278,11 +278,18 @@ export function PurchasesClient({
                       </>
                     )}
                     <td>
-                      <span className={`badge ${order.status === 'RECEIVED' ? 'badge-success' : 'badge-danger'}`}>
-                        {order.status === 'RECEIVED'
-                          ? t('Received', 'လက်ခံပြီး')
-                          : t('Cancelled', 'ပယ်ဖျက်ပြီး')}
-                      </span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                        <span className={`badge ${order.status === 'RECEIVED' ? 'badge-success' : 'badge-danger'}`}>
+                          {order.status === 'RECEIVED'
+                            ? t('Received', 'လက်ခံပြီး')
+                            : t('Cancelled', 'ပယ်ဖျက်ပြီး')}
+                        </span>
+                        {order.costReviewPending && order.status === 'RECEIVED' && (
+                          <span className="badge badge-warning">
+                            {t('Cost Review', 'ကုန်ကျစရိတ်စစ်ရန်')}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td>
                       <div className="table-actions">
