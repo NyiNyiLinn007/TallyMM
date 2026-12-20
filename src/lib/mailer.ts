@@ -36,6 +36,25 @@ export function resolveEmailProvider(
   return 'dev';
 }
 
+/**
+ * Prevents production runtimes from silently falling back to console-only dev mail
+ * (which would log raw OTP codes to server stdout and falsely report delivery).
+ */
+export function assertEmailProviderAllowedInRuntime(
+  provider: EmailProvider,
+  env: Record<string, string | undefined> = process.env
+): void {
+  if (
+    provider === 'dev' &&
+    env.NODE_ENV === 'production' &&
+    env.ALLOW_DEV_EMAIL_IN_PROD !== 'true'
+  ) {
+    throw new Error(
+      'Transactional email provider is not configured in production (configure RESEND_API_KEY or SMTP_USER/SMTP_PASS)'
+    );
+  }
+}
+
 export function maskEmailAddress(email: string): string {
   const trimmed = email.trim().toLowerCase();
   const atIndex = trimmed.indexOf('@');
@@ -152,6 +171,7 @@ function getSmtpTransporter(): SmtpTransporter {
 
 export async function sendEmail(payload: SendEmailPayload): Promise<SendEmailResult> {
   const provider = resolveEmailProvider();
+  assertEmailProviderAllowedInRuntime(provider);
   const from =
     process.env.EMAIL_FROM?.trim() ||
     (process.env.SMTP_USER ? `TallyMM <${process.env.SMTP_USER.trim()}>` : 'TallyMM <noreply@tallymm.local>');

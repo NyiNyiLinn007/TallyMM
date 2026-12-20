@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useCartStore } from '@/store/cartStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useOfflineQueueStore } from '@/store/offlineQueueStore';
@@ -16,6 +16,9 @@ interface UsePOSSessionSyncParams {
   storeId: string;
   initialProducts: POSProduct[];
   initialPromotions: EvaluablePromotion[];
+  initialHasCodePromotions?: boolean;
+  canUsePromotions?: boolean;
+  cartPromoCode?: string;
   loyaltySettings?: {
     loyaltyEnabled: boolean;
     loyaltyEarnRate: number;
@@ -27,6 +30,9 @@ export function usePOSSessionSync({
   storeId,
   initialProducts,
   initialPromotions,
+  initialHasCodePromotions = false,
+  canUsePromotions = true,
+  cartPromoCode = '',
   loyaltySettings,
 }: UsePOSSessionSyncParams) {
   const { addToast } = useToast();
@@ -35,11 +41,23 @@ export function usePOSSessionSync({
   tRef.current = t;
 
   const [products, setProducts] = useState<POSProduct[]>(initialProducts);
-  const [activePromotions, setActivePromotions] =
+  const [autoPromotions, setAutoPromotions] =
     useState<EvaluablePromotion[]>(initialPromotions);
+  const [hasCodePromotions, setHasCodePromotions] = useState(initialHasCodePromotions);
+  const [unlockedCodePromotion, setUnlockedCodePromotion] =
+    useState<EvaluablePromotion | null>(null);
+  const [promoLookupLoading, setPromoLookupLoading] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [hasOpenShift, setHasOpenShift] = useState<boolean | null>(null);
   const [activeShiftId, setActiveShiftId] = useState<string | null>(null);
+
+  const activePromotions = useMemo(() => {
+    if (!unlockedCodePromotion) return autoPromotions;
+    if (autoPromotions.some((p) => p.id === unlockedCodePromotion.id)) {
+      return autoPromotions;
+    }
+    return [...autoPromotions, unlockedCodePromotion];
+  }, [autoPromotions, unlockedCodePromotion]);
 
   // Sync when server re-renders with fresh data (e.g., inventory adjustments & loyalty settings)
   useEffect(() => {
@@ -47,8 +65,61 @@ export function usePOSSessionSync({
   }, [initialProducts]);
 
   useEffect(() => {
-    setActivePromotions(initialPromotions);
+    setAutoPromotions(initialPromotions);
   }, [initialPromotions]);
+
+  useEffect(() => {
+    setHasCodePromotions(initialHasCodePromotions);
+  }, [initialHasCodePromotions]);
+
+  // On-demand server validation for typed secret coupon codes (never dumps secret codes upfront)
+  useEffect(() => {
+    const trimmed = cartPromoCode.trim().toUpperCase();
+    if (!canUsePromotions || !trimmed) {
+      setUnlockedCodePromotion(null);
+      setPromoLookupLoading(false);
+      return;
+    }
+    if (unlockedCodePromotion?.code?.trim().toUpperCase() === trimmed) {
+      setPromoLookupLoading(false);
+      return;
+    }
+    if (!isOnline) {
+      setPromoLookupLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPromoLookupLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/promotions/active?code=${encodeURIComponent(trimmed)}`,
+          { cache: 'no-store' }
+        );
+        if (cancelled) return;
+        if (res.ok) {
+          const data = (await res.json()) as { promotion?: EvaluablePromotion | null };
+          setUnlockedCodePromotion(data.promotion ?? null);
+        } else {
+          setUnlockedCodePromotion(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setUnlockedCodePromotion(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setPromoLookupLoading(false);
+        }
+      }
+    }, 280);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cartPromoCode, canUsePromotions, isOnline, unlockedCodePromotion]);
 
   useEffect(() => {
     if (loyaltySettings) {
@@ -62,9 +133,23 @@ export function usePOSSessionSync({
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
-          setActivePromotions(data);
+          setAutoPromotions(data);
         } else if (Array.isArray(data?.promotions)) {
-          setActivePromotions(data.promotions);
+          setAutoPromotions(data.promotions);
+          if (typeof data.hasCodePromotions === 'boolean') {
+            setHasCodePromotions(data.hasCodePromotions);
+          }
+        }
+      }
+      const typedCode = useCartStore.getState().promoCode.trim().toUpperCase();
+      if (typedCode) {
+        const codeRes = await fetch(
+          `/api/promotions/active?code=${encodeURIComponent(typedCode)}`,
+          { cache: 'no-store' }
+        );
+        if (codeRes.ok) {
+          const codeData = (await codeRes.json()) as { promotion?: EvaluablePromotion | null };
+          setUnlockedCodePromotion(codeData.promotion ?? null);
         }
       }
     } catch {
@@ -225,6 +310,7 @@ export function usePOSSessionSync({
       );
 
       useCartStore.getState().clearCart();
+      setUnlockedCodePromotion(null);
       void refreshActivePromotions();
       return receipt;
     },
@@ -234,6 +320,8 @@ export function usePOSSessionSync({
   return {
     products,
     activePromotions,
+    hasCodePromotions,
+    promoLookupLoading,
     isOnline,
     hasOpenShift,
     activeShiftId,

@@ -19,7 +19,9 @@ import {
   hasEffectiveModuleAccess,
   hasModulePermission,
   isPermissionSubset,
+  isStrictlyLowerPermissions,
   normalizeRolePermissions,
+  VIEW_ONLY_PERMISSIONS,
 } from '@/lib/permissions';
 import {
   clampReportDateRange,
@@ -45,6 +47,7 @@ import {
 } from '@/lib/validations';
 import { calculateSinglePromotionDiscount } from '@/lib/promotionEngine';
 import {
+  assertEmailProviderAllowedInRuntime,
   buildOtpEmailTemplate,
   maskEmailAddress,
   resolveEmailProvider,
@@ -930,6 +933,30 @@ describe('Audit v4 Lifecycle, Trial Sync, Promo Scaling & Password Hardening Inv
         password: 'NewPassword2',
       }).success,
       true
+    );
+
+    // Peer Manager takeover guard: equal, incomparable, or higher permissions must NOT be strictly lower
+    assert.equal(isStrictlyLowerPermissions(CASHIER_PERMISSIONS, MANAGER_PERMISSIONS), true);
+    assert.equal(isStrictlyLowerPermissions(VIEW_ONLY_PERMISSIONS, OWNER_PERMISSIONS), true);
+    assert.equal(isStrictlyLowerPermissions(VIEW_ONLY_PERMISSIONS, MANAGER_PERMISSIONS), false);
+    assert.equal(isStrictlyLowerPermissions(MANAGER_PERMISSIONS, MANAGER_PERMISSIONS), false);
+    assert.equal(isStrictlyLowerPermissions(OWNER_PERMISSIONS, MANAGER_PERMISSIONS), false);
+
+    // Production mailer fail-closed guard (never print OTPs silently in production)
+    assert.doesNotThrow(() =>
+      assertEmailProviderAllowedInRuntime('dev', { NODE_ENV: 'development' })
+    );
+    assert.doesNotThrow(() =>
+      assertEmailProviderAllowedInRuntime('resend', { NODE_ENV: 'production' })
+    );
+    assert.doesNotThrow(() =>
+      assertEmailProviderAllowedInRuntime('dev', {
+        NODE_ENV: 'production',
+        ALLOW_DEV_EMAIL_IN_PROD: 'true',
+      })
+    );
+    assert.throws(() =>
+      assertEmailProviderAllowedInRuntime('dev', { NODE_ENV: 'production' })
     );
   });
 });

@@ -3,7 +3,7 @@ import POSClient from '@/components/pos/POSClient';
 import { requirePagePermission } from '@/lib/pageAuth';
 import { hasCapability, hasModulePermission } from '@/lib/permissions';
 import { toNumber } from '@/lib/number';
-import { listActivePromotions } from '@/services/promotionService';
+import { listPublicActivePromotions } from '@/services/promotionService';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,8 +59,8 @@ export default async function POSPage() {
       where: { storeId },
     }),
     session.user.store.planFeatures.promotions
-      ? listActivePromotions(storeId)
-      : Promise.resolve([]),
+      ? listPublicActivePromotions(storeId)
+      : Promise.resolve({ promotions: [], hasCodePromotions: false }),
   ]);
 
   const taxRate = settings?.taxRate ?? 0;
@@ -110,7 +110,8 @@ export default async function POSPage() {
       storeId={storeId}
       initialProducts={serializedProducts}
       initialCategories={serializedCategories}
-      initialPromotions={activePromotions}
+      initialPromotions={activePromotions.promotions}
+      initialHasCodePromotions={activePromotions.hasCodePromotions}
       taxRate={taxRate}
       loyaltySettings={loyaltySettings}
       canUseOfflineQueue={session.user.store.planFeatures.offlineQueue}

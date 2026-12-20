@@ -26,6 +26,7 @@ import {
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_IP_EMAIL_LIMIT = 10;
+const LOGIN_EMAIL_LIMIT = 25;
 const LOGIN_IP_LIMIT = 40;
 // Pre-computed cost-10 bcrypt hash equalizes response timing when an email is unknown or inactive (L-1)
 const DUMMY_PASSWORD_HASH = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
@@ -54,13 +55,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const clientIp = request?.headers ? getClientIp(request.headers) : 'unknown';
 
         // Per-IP quota blocks credential stuffing/password spraying across emails,
-        // while composite IP+email quota prevents attackers from locking out an
-        // admin logging in from a different network/store IP.
+        // composite IP+email quota blocks single-IP account brute-force, and
+        // per-email quota caps distributed multi-IP brute-force against a single account.
         // When clientIp is 'unknown' (no trusted reverse proxy), skip the shared pure-IP
         // bucket so one bad actor cannot lock out every user globally (H-5).
         const ipKey = `login:ip:${clientIp}`;
         const ipEmailKey = `login:ip-email:${clientIp}:${email}`;
-        const [ipLimit, ipEmailLimit] = await Promise.all([
+        const emailKey = `login:email:${email}`;
+        const [ipLimit, ipEmailLimit, emailLimit] = await Promise.all([
           clientIp !== 'unknown'
             ? consumeRateLimit(ipKey, {
                 limit: LOGIN_IP_LIMIT,
@@ -71,9 +73,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             limit: LOGIN_IP_EMAIL_LIMIT,
             windowMs: LOGIN_WINDOW_MS,
           }),
+          consumeRateLimit(emailKey, {
+            limit: LOGIN_EMAIL_LIMIT,
+            windowMs: LOGIN_WINDOW_MS,
+          }),
         ]);
 
-        if (!ipLimit.allowed || !ipEmailLimit.allowed) {
+        if (!ipLimit.allowed || !ipEmailLimit.allowed || !emailLimit.allowed) {
           return null;
         }
 
@@ -127,7 +133,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           },
         });
 
-        await resetRateLimit(ipEmailKey);
+        await Promise.all([resetRateLimit(ipEmailKey), resetRateLimit(emailKey)]);
 
         return {
           id: updated.id,

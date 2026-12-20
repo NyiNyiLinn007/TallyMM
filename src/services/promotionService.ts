@@ -55,6 +55,80 @@ export async function listActivePromotions(
   }));
 }
 
+/**
+ * Returns only auto-applied promotions (`code: null`) for POS initial hydration plus a
+ * boolean indicating whether any code-gated promotions exist, preventing secret coupon codes
+ * from being dumped into cashier browser payloads.
+ */
+export async function listPublicActivePromotions(
+  storeId: string,
+  now: Date = new Date()
+): Promise<{ promotions: PromotionDTO[]; hasCodePromotions: boolean }> {
+  const [autoPromos, codeCount] = await Promise.all([
+    prisma.promotion.findMany({
+      where: {
+        storeId,
+        isActive: true,
+        code: null,
+        startDate: { lte: now },
+        endDate: { gte: now },
+      },
+      include: promotionInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    }),
+    prisma.promotion.count({
+      where: {
+        storeId,
+        isActive: true,
+        code: { not: null },
+        startDate: { lte: now },
+        endDate: { gte: now },
+      },
+    }),
+  ]);
+  return {
+    promotions: serializePrismaData(autoPromos).map((p) => ({
+      ...p,
+      type: p.type as PromotionType,
+    })),
+    hasCodePromotions: codeCount > 0,
+  };
+}
+
+/**
+ * On-demand lookup for a single typed coupon code at POS.
+ * Never lists other secret coupon codes and hides exhausted codes.
+ */
+export async function lookupActivePromotionByCode(
+  storeId: string,
+  rawCode: string,
+  now: Date = new Date()
+): Promise<PromotionDTO | null> {
+  const normalized = rawCode.trim().toUpperCase();
+  if (!normalized || normalized.length > 64) {
+    return null;
+  }
+  const promo = await prisma.promotion.findFirst({
+    where: {
+      storeId,
+      code: normalized,
+      isActive: true,
+      startDate: { lte: now },
+      endDate: { gte: now },
+    },
+    include: promotionInclude,
+  });
+  if (!promo) return null;
+  if (promo.usageLimit != null && promo.usedCount >= promo.usageLimit) {
+    return null;
+  }
+  const serialized = serializePrismaData(promo);
+  return {
+    ...serialized,
+    type: serialized.type as PromotionType,
+  };
+}
+
 function assertValidPromotionRule(params: {
   type: PromotionType;
   discountValue: number;

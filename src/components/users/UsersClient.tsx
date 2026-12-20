@@ -6,7 +6,7 @@ import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/contexts/ToastContext';
 import {
   OWNER_PERMISSIONS,
-  isPermissionSubset,
+  isStrictlyLowerPermissions,
   normalizeRolePermissions,
   type RolePermissions,
 } from '@/lib/permissions';
@@ -294,10 +294,11 @@ export function UsersClient({
 
   const canModifyTargetUser = (user: UserRecord) => {
     if (isStoreOwner) return true;
+    if (user.id === currentUserId) return true;
     if (user.isOwner || user.storeRoleSystemKey === 'OWNER') return false;
     const targetRole = user.storeRoleId ? roleById.get(user.storeRoleId) : undefined;
     if (!targetRole) return false;
-    return isPermissionSubset(
+    return isStrictlyLowerPermissions(
       normalizeRolePermissions(targetRole.permissions),
       normalizedOperatorPerms
     );
@@ -306,7 +307,10 @@ export function UsersClient({
   const assignableRoles = roles.filter((r) => {
     if (isStoreOwner) return true;
     if (r.systemKey === 'OWNER') return false;
-    return isPermissionSubset(normalizeRolePermissions(r.permissions), normalizedOperatorPerms);
+    return isStrictlyLowerPermissions(
+      normalizeRolePermissions(r.permissions),
+      normalizedOperatorPerms
+    );
   });
 
   if (loading) {

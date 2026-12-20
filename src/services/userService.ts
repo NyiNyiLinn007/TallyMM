@@ -6,7 +6,7 @@ import type { CreateUserInput, UpdateUserInput } from '@/lib/validations';
 import {
   deriveLegacyRole,
   hasModulePermission,
-  isPermissionSubset,
+  isStrictlyLowerPermissions,
   normalizeRolePermissions,
 } from '@/lib/permissions';
 import { sendEmail } from '@/lib/mailer';
@@ -92,9 +92,9 @@ export async function createStoreUser(input: CreateUserInput, operator: AuthUser
   if (assignsOwner && !operator.store.isOwner) {
     throw new ApiError('Only store owners can assign the Owner role', 403);
   }
-  if (!operator.store.isOwner && !isPermissionSubset(targetPerms, operator.store.permissions)) {
+  if (!operator.store.isOwner && !isStrictlyLowerPermissions(targetPerms, operator.store.permissions)) {
     throw new ApiError(
-      'You cannot assign a role with permissions exceeding your own',
+      'Only store owners can assign peer or higher-privileged roles',
       403,
       'ROLE_PERMISSION_DENIED'
     );
@@ -357,9 +357,9 @@ export async function updateStoreUser(id: string, input: UpdateUserInput, operat
     }
 
     if (!operator.store.isOwner) {
-      if (!isPermissionSubset(existingPerms, operator.store.permissions)) {
+      if (id !== operator.id && !isStrictlyLowerPermissions(existingPerms, operator.store.permissions)) {
         throw new ApiError(
-          'You cannot modify a user whose current role permissions exceed your own',
+          'Only store owners can modify peer or higher-privileged accounts',
           403,
           'ROLE_PERMISSION_DENIED'
         );
@@ -368,9 +368,9 @@ export async function updateStoreUser(id: string, input: UpdateUserInput, operat
         if (id === operator.id) {
           throw new ApiError('You cannot change your own role', 403, 'ROLE_PERMISSION_DENIED');
         }
-        if (!isPermissionSubset(targetPerms, operator.store.permissions)) {
+        if (!isStrictlyLowerPermissions(targetPerms, operator.store.permissions)) {
           throw new ApiError(
-            'You cannot assign a role with permissions exceeding your own',
+            'Only store owners can assign peer or higher-privileged roles',
             403,
             'ROLE_PERMISSION_DENIED'
           );
@@ -673,9 +673,12 @@ export async function deactivateStoreUser(id: string, operator: AuthUser) {
     throw new ApiError('Only store owners can deactivate an Owner account', 403);
   }
   const existingPerms = normalizeRolePermissions(membership.storeRole.permissions);
-  if (!operator.store.isOwner && !isPermissionSubset(existingPerms, operator.store.permissions)) {
+  if (
+    !operator.store.isOwner &&
+    !isStrictlyLowerPermissions(existingPerms, operator.store.permissions)
+  ) {
     throw new ApiError(
-      'You cannot deactivate a user whose role permissions exceed your own',
+      'Only store owners can deactivate peer or higher-privileged accounts',
       403,
       'ROLE_PERMISSION_DENIED'
     );

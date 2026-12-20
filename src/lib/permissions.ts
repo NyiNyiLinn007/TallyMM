@@ -572,6 +572,19 @@ export function isPermissionSubset(
 }
 
 /**
+ * Returns true only when `candidate` is strictly lower-privileged than `ceiling`
+ * (candidate <= ceiling AND NOT ceiling <= candidate).
+ * Prevents non-owner peer managers with identical permissions from hijacking or
+ * deactivating each other's accounts.
+ */
+export function isStrictlyLowerPermissions(
+  candidate: RolePermissions,
+  ceiling: RolePermissions
+): boolean {
+  return isPermissionSubset(candidate, ceiling) && !isPermissionSubset(ceiling, candidate);
+}
+
+/**
  * Maps StoreRole systemKey / owner status to legacy UserRole for backward-compatible UI logic.
  */
 export function deriveLegacyRole(

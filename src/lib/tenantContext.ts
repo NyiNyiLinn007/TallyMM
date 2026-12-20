@@ -440,7 +440,7 @@ export async function createStoreWithOwner(params: {
   onboardingCompleted?: boolean;
   tx?: Prisma.TransactionClient;
 }) {
-  const run = async (tx: Prisma.TransactionClient) => {
+  const run = async (tx: Prisma.TransactionClient, useSavepoint: boolean) => {
     let store: Awaited<ReturnType<typeof tx.store.create>> | null = null;
     for (let attempt = 0; attempt < 5; attempt++) {
       const slug = slugifyStoreName(params.name);
@@ -450,6 +450,9 @@ export async function createStoreWithOwner(params: {
       });
       if (existingSlug && attempt < 4) {
         continue;
+      }
+      if (useSavepoint) {
+        await tx.$executeRaw`SAVEPOINT tallymm_store_slug_sp`;
       }
       try {
         store = await tx.store.create({
@@ -468,11 +471,21 @@ export async function createStoreWithOwner(params: {
             onboardingCompleted: params.onboardingCompleted ?? false,
           },
         });
+        if (useSavepoint) {
+          await tx.$executeRaw`RELEASE SAVEPOINT tallymm_store_slug_sp`;
+        }
         break;
       } catch (err) {
-        const code = err && typeof err === 'object' && 'code' in err ? (err as { code?: string }).code : undefined;
-        if (code === 'P2002' && attempt < 4 && !params.tx) {
-          continue;
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? (err as { code?: string }).code
+            : undefined;
+        if (useSavepoint) {
+          await tx.$executeRaw`ROLLBACK TO SAVEPOINT tallymm_store_slug_sp`;
+          await tx.$executeRaw`RELEASE SAVEPOINT tallymm_store_slug_sp`;
+          if (code === 'P2002' && attempt < 4) {
+            continue;
+          }
         }
         throw err;
       }
@@ -527,7 +540,21 @@ export async function createStoreWithOwner(params: {
   };
 
   if (params.tx) {
-    return run(params.tx);
+    return run(params.tx, true);
   }
-  return prisma.$transaction((tx) => run(tx));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await prisma.$transaction((tx) => run(tx, false));
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? (err as { code?: string }).code
+          : undefined;
+      if (code === 'P2002' && attempt < 4) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error('Failed to allocate unique store slug');
 }

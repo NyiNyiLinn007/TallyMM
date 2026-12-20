@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import prisma from '@/lib/prisma';
 import { ApiError, type AuthUser } from '@/lib/apiAuth';
 import { hasModulePermission } from '@/lib/permissions';
@@ -163,7 +164,18 @@ export async function updateStoreSettings(parsed: UpdateSettingsInput, user: Aut
     assertPlanFeature(user.store.planFeatures, 'loyaltyPoints');
   }
 
+  const hashQrFingerprint = (val: string | null | undefined): string | null => {
+    const trimmed = val?.trim();
+    if (!trimmed) return null;
+    return crypto.createHash('sha256').update(trimmed).digest('hex').slice(0, 12);
+  };
+
   const settings = await prisma.$transaction(async (tx) => {
+    const previous = await tx.settings.findUnique({
+      where: { storeId: user.storeId },
+      select: { mobileBankingName: true, mobileBankingQrUrl: true },
+    });
+
     const saved = await tx.settings.upsert({
       where: { storeId: user.storeId },
       update: {
@@ -214,6 +226,13 @@ export async function updateStoreSettings(parsed: UpdateSettingsInput, user: Aut
       });
     }
 
+    const oldQrHash = hashQrFingerprint(previous?.mobileBankingQrUrl);
+    const newQrHash = hashQrFingerprint(saved.mobileBankingQrUrl);
+    const qrChanged = mobileBankingQrUrl !== undefined && oldQrHash !== newQrHash;
+    const bankingNameChanged =
+      mobileBankingName !== undefined &&
+      (previous?.mobileBankingName ?? null) !== (saved.mobileBankingName ?? null);
+
     await logAudit(
       {
         storeId: user.storeId,
@@ -221,8 +240,25 @@ export async function updateStoreSettings(parsed: UpdateSettingsInput, user: Aut
         action: 'SETTINGS_UPDATED',
         entityType: 'SETTINGS',
         entityId: saved.id,
-        summary: `Updated store settings (${Object.keys(parsed).join(', ')})`,
-        metadata: { updatedFields: Object.keys(parsed) },
+        summary: qrChanged
+          ? `Updated store settings (${Object.keys(parsed).join(', ')}) — Mobile Banking QR changed (${oldQrHash ?? 'none'} -> ${newQrHash ?? 'removed'})`
+          : `Updated store settings (${Object.keys(parsed).join(', ')})`,
+        metadata: {
+          updatedFields: Object.keys(parsed),
+          ...(qrChanged
+            ? {
+                mobileBankingQrChanged: true,
+                oldQrFingerprint: oldQrHash,
+                newQrFingerprint: newQrHash,
+              }
+            : {}),
+          ...(bankingNameChanged
+            ? {
+                oldMobileBankingName: previous?.mobileBankingName ?? null,
+                newMobileBankingName: saved.mobileBankingName ?? null,
+              }
+            : {}),
+        },
       },
       tx
     );

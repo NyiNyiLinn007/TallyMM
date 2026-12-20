@@ -22,6 +22,8 @@ interface CartProps {
   onOpenHeldBills?: () => void;
   taxRate: number;
   activePromotions?: EvaluablePromotion[];
+  hasCodePromotions?: boolean;
+  promoLookupLoading?: boolean;
   canSell?: boolean;
   canOverridePrice?: boolean;
   canUsePromotions?: boolean;
@@ -35,6 +37,8 @@ export default function Cart({
   onOpenHeldBills,
   taxRate,
   activePromotions = [],
+  hasCodePromotions = false,
+  promoLookupLoading = false,
   canSell = true,
   canOverridePrice = true,
   canUsePromotions = true,
@@ -602,7 +606,7 @@ export default function Cart({
             )}
 
             {/* Promo Code & Auto-Promotion Row */}
-            {canUsePromotions && activePromotions.length > 0 && (
+            {canUsePromotions && (activePromotions.length > 0 || hasCodePromotions) && (
               <div style={{ margin: '6px 0' }}>
                 <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                   <div style={{ position: 'relative', flex: 1 }}>
@@ -671,7 +675,12 @@ export default function Cart({
                     </span>
                   </div>
                 )}
-                {promoCode.trim() && promoEval.codeFailureReason && (
+                {promoCode.trim() && promoLookupLoading && (
+                  <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
+                    {t('Checking promo code...', 'Promo Code စစ်ဆေးနေသည်...')}
+                  </div>
+                )}
+                {promoCode.trim() && !promoLookupLoading && promoEval.codeFailureReason && (
                   <div style={{ fontSize: 10, color: 'var(--warning)', marginTop: 2 }}>
                     {promoEval.codeFailureReason === 'MIN_SPEND_NOT_MET' && promoEval.matchedPromo?.minSpend ? (
                       <>

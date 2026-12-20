@@ -123,7 +123,7 @@ import {
   computeYearlySavedMonths,
 } from '@/lib/planHelpers';
 import { computeNetSalePaymentLegs } from '@/services/reportService';
-import { isValidCsrfHeaders } from '@/lib/apiAuth';
+import { handleApiError, isValidCsrfHeaders } from '@/lib/apiAuth';
 import { classifyApiRequest, isInternalNavigationUrl } from '@/lib/loadingTracker';
 import writeXlsxFile from 'write-excel-file/node';
 
@@ -2431,5 +2431,16 @@ describe('Audit v2 Critical & High Regressions', () => {
     assert.equal(isSafeImageUrl('/dashboard'), false);
     assert.equal(isSafeImageUrl('/logo.png'), true);
     assert.equal(isSafeImageUrl('/guide/01-dashboard.webp'), true);
+  });
+
+  it('sanitizes generic Prisma P2002 responses without leaking internal DB column names', async () => {
+    const res = handleApiError({
+      code: 'P2002',
+      meta: { target: ['storeId', 'internal_secret_col'] },
+    });
+    assert.equal(res.status, 409);
+    const body = (await res.json()) as { error?: string; code?: string };
+    assert.equal(body.code, 'UNIQUE_CONSTRAINT');
+    assert.equal(body.error?.includes('internal_secret_col'), false);
   });
 });

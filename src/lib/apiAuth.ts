@@ -323,9 +323,13 @@ export function handleApiError(error: unknown, fallbackMessage = 'Internal serve
     const prismaCode = (error as { code?: string; meta?: { target?: string[] | string } }).code;
     if (prismaCode === 'P2002') {
       const target = (error as { meta?: { target?: string[] | string } }).meta?.target;
-      const field = Array.isArray(target) ? target.join(', ') : target || 'field';
+      const field = Array.isArray(target) ? target.join(', ') : target || 'unknown';
+      console.warn('[API] Unique constraint conflict on:', field);
       return NextResponse.json(
-        { error: `Duplicate value for unique ${field}` },
+        {
+          error: 'A record with this value already exists',
+          code: 'UNIQUE_CONSTRAINT',
+        },
         { status: 409 }
       );
     }

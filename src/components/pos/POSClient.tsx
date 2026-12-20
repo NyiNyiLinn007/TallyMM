@@ -38,6 +38,7 @@ interface POSClientProps {
   initialProducts: POSProduct[];
   initialCategories: POSCategory[];
   initialPromotions?: EvaluablePromotion[];
+  initialHasCodePromotions?: boolean;
   taxRate: number;
   loyaltySettings?: {
     loyaltyEnabled: boolean;
@@ -59,6 +60,7 @@ export default function POSClient({
   initialProducts,
   initialCategories,
   initialPromotions = [],
+  initialHasCodePromotions = false,
   taxRate,
   loyaltySettings,
   canUseOfflineQueue = true,
@@ -89,9 +91,21 @@ export default function POSClient({
   const searchRef = useRef<HTMLInputElement>(null);
   const paymentProcessingRef = useRef(false);
 
+  const cartItems = useCartStore((s) => s.items);
+  const cartDiscount = useCartStore((s) => s.discount);
+  const cartDiscountType = useCartStore((s) => s.discountType);
+  const cartPromoCode = useCartStore((s) => s.promoCode);
+  const activeQuotationId = useCartStore((s) => s.activeQuotationId);
+  const cartItemCount = useCartStore((s) => s.getItemCount());
+  const heldBills = useCartStore((s) => s.heldBills);
+  const resumeHeldBill = useCartStore((s) => s.resumeHeldBill);
+  const removeHeldBill = useCartStore((s) => s.removeHeldBill);
+
   const {
     products,
     activePromotions,
+    hasCodePromotions,
+    promoLookupLoading,
     isOnline,
     hasOpenShift,
     activeShiftId,
@@ -102,18 +116,11 @@ export default function POSClient({
     storeId,
     initialProducts,
     initialPromotions,
+    initialHasCodePromotions,
+    canUsePromotions,
+    cartPromoCode,
     loyaltySettings,
   });
-
-  const cartItems = useCartStore((s) => s.items);
-  const cartDiscount = useCartStore((s) => s.discount);
-  const cartDiscountType = useCartStore((s) => s.discountType);
-  const cartPromoCode = useCartStore((s) => s.promoCode);
-  const activeQuotationId = useCartStore((s) => s.activeQuotationId);
-  const cartItemCount = useCartStore((s) => s.getItemCount());
-  const heldBills = useCartStore((s) => s.heldBills);
-  const resumeHeldBill = useCartStore((s) => s.resumeHeldBill);
-  const removeHeldBill = useCartStore((s) => s.removeHeldBill);
 
   const queuedSales = useOfflineQueueStore((s) => s.queuedSales);
   const failedSales = useOfflineQueueStore((s) => s.failedSales);
@@ -271,6 +278,8 @@ export default function POSClient({
         }}
         taxRate={taxRate}
         activePromotions={canUsePromotions ? activePromotions : []}
+        hasCodePromotions={canUsePromotions && hasCodePromotions}
+        promoLookupLoading={promoLookupLoading}
         canSell={canSell}
         canOverridePrice={canOverridePrice}
         canUsePromotions={canUsePromotions}
