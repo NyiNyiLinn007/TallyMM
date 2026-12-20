@@ -5,7 +5,11 @@ import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/contexts/ToastContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBluetoothPrinterStore } from '@/store/bluetoothPrinterStore';
-import { isWebBluetoothSupported, type BluetoothPrintSpeed } from '@/lib/bluetoothPrinter';
+import {
+  DEFAULT_BLUETOOTH_PRINTER_CONFIG,
+  isWebBluetoothSupported,
+  type BluetoothPrintSpeed,
+} from '@/lib/bluetoothPrinter';
 import { buildPrinterTestThermalBlocks } from '@/lib/thermalDocuments';
 import { formatDateTime } from '@/lib/utils';
 import {
@@ -19,7 +23,11 @@ import {
   AlertTriangle,
 } from '@/components/ui/Icons';
 
-export function BluetoothPrinterSection() {
+interface BluetoothPrinterSectionProps {
+  compact?: boolean;
+}
+
+export function BluetoothPrinterSection({ compact = false }: BluetoothPrinterSectionProps = {}) {
   const { t } = useI18n();
   const { addToast } = useToast();
   const { businessName, businessNameMm } = useSettingsStore();
@@ -57,6 +65,20 @@ export function BluetoothPrinterSection() {
     syncConnectionStatus();
   }, [syncConnectionStatus]);
 
+  const isHydrated = btSupported !== null;
+  const effectivePaperWidth = isHydrated ? paperWidth : DEFAULT_BLUETOOTH_PRINTER_CONFIG.paperWidth;
+  const effectiveDensity = isHydrated ? densityThreshold : DEFAULT_BLUETOOTH_PRINTER_CONFIG.densityThreshold;
+  const effectiveSpeed = isHydrated ? speed : DEFAULT_BLUETOOTH_PRINTER_CONFIG.speed;
+  const effectiveAutoCut = isHydrated ? autoCut : DEFAULT_BLUETOOTH_PRINTER_CONFIG.autoCut;
+  const effectiveOpenCashDrawer = isHydrated
+    ? openCashDrawer
+    : DEFAULT_BLUETOOTH_PRINTER_CONFIG.openCashDrawer;
+  const effectiveFeedLines = isHydrated ? feedLines : DEFAULT_BLUETOOTH_PRINTER_CONFIG.feedLines;
+  const effectiveAutoPrint = isHydrated
+    ? autoPrintAfterSale
+    : DEFAULT_BLUETOOTH_PRINTER_CONFIG.autoPrintAfterSale;
+  const effectiveLastDeviceName = isHydrated ? lastDeviceName : null;
+
   const isBusy = status === 'connecting' || status === 'printing';
   const isConnected = status === 'connected' || (status === 'printing' && Boolean(connectedPrinter));
 
@@ -81,19 +103,21 @@ export function BluetoothPrinterSection() {
   };
 
   const handleTestPrint = async () => {
-    const blocks = buildPrinterTestThermalBlocks({
-      shopName: businessName || 'TallyMM',
-      shopNameMm: businessNameMm,
-      printerName: connectedPrinter?.name || lastDeviceName || 'BLE Thermal Printer',
-      paperWidth,
-      timestamp: formatDateTime(new Date()),
-    });
-
-    const res = await printBlocks(blocks, {
-      paperWidth,
-      openCashDrawerOverride: false,
-      allowPromptIfDisconnected: true,
-    });
+    const res = await printBlocks(
+      (printer) =>
+        buildPrinterTestThermalBlocks({
+          shopName: businessName || 'TallyMM',
+          shopNameMm: businessNameMm,
+          printerName: printer.name || lastDeviceName || 'BLE Thermal Printer',
+          paperWidth: effectivePaperWidth,
+          timestamp: formatDateTime(new Date()),
+        }),
+      {
+        paperWidth: effectivePaperWidth,
+        openCashDrawerOverride: false,
+        allowPromptIfDisconnected: true,
+      }
+    );
 
     if (res.ok) {
       addToast(
@@ -106,14 +130,17 @@ export function BluetoothPrinterSection() {
   };
 
   const densityLabel =
-    densityThreshold <= 135
+    effectiveDensity <= 135
       ? t('Light', 'အဖျော့')
-      : densityThreshold >= 185
+      : effectiveDensity >= 185
         ? t('Dark', 'အရင့်')
         : t('Normal', 'ပုံမှန်');
 
   return (
-    <div className="glass-card" style={{ marginBottom: 'var(--space-xl)' }}>
+    <div
+      className={compact ? undefined : 'glass-card'}
+      style={compact ? undefined : { marginBottom: 'var(--space-xl)' }}
+    >
       {/* Header & Live Status */}
       <div
         style={{
@@ -125,18 +152,20 @@ export function BluetoothPrinterSection() {
           marginBottom: 'var(--space-lg)',
         }}
       >
-        <div>
-          <h3
-            className="heading-4"
-            style={{ marginBottom: 4, display: 'inline-flex', alignItems: 'center', gap: 8 }}
-          >
-            {isConnected ? (
-              <BluetoothConnected size={18} strokeWidth={1.75} style={{ color: 'var(--success)' }} />
-            ) : (
-              <Bluetooth size={18} strokeWidth={1.75} />
-            )}
-            {t('Direct Bluetooth Thermal Printer', 'Bluetooth အပူပရင်တာ တိုက်ရိုက်ချိတ်ဆက်မှု')}
-          </h3>
+        <div style={{ flex: 1, minWidth: 220 }}>
+          {!compact && (
+            <h3
+              className="heading-4"
+              style={{ marginBottom: 4, display: 'inline-flex', alignItems: 'center', gap: 8 }}
+            >
+              {isConnected ? (
+                <BluetoothConnected size={18} strokeWidth={1.75} style={{ color: 'var(--success)' }} />
+              ) : (
+                <Bluetooth size={18} strokeWidth={1.75} />
+              )}
+              {t('Direct Bluetooth Thermal Printer', 'Bluetooth အပူပရင်တာ တိုက်ရိုက်ချိတ်ဆက်မှု')}
+            </h3>
+          )}
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)' }}>
             {t(
               'Print 58mm/80mm receipts with full Myanmar Unicode directly from Chrome/Edge to a BLE ESC/POS printer (saved per device).',
@@ -164,8 +193,8 @@ export function BluetoothPrinterSection() {
           ) : (
             <span className="badge badge-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <BluetoothOff size={13} strokeWidth={1.75} />
-              {lastDeviceName
-                ? `${t('Disconnected', 'မချိတ်ဆက်ထား')} (${lastDeviceName})`
+              {effectiveLastDeviceName
+                ? `${t('Disconnected', 'မချိတ်ဆက်ထား')} (${effectiveLastDeviceName})`
                 : t('Not Connected', 'မချိတ်ဆက်ရသေးပါ')}
             </span>
           )}
@@ -278,14 +307,14 @@ export function BluetoothPrinterSection() {
           <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
             <button
               type="button"
-              className={`btn btn-sm ${paperWidth === '80mm' ? 'btn-primary' : 'btn-secondary'}`}
+              className={`btn btn-sm ${effectivePaperWidth === '80mm' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setPaperWidth('80mm')}
             >
               80mm (576 dots)
             </button>
             <button
               type="button"
-              className={`btn btn-sm ${paperWidth === '58mm' ? 'btn-primary' : 'btn-secondary'}`}
+              className={`btn btn-sm ${effectivePaperWidth === '58mm' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setPaperWidth('58mm')}
             >
               58mm (384 dots)
@@ -300,7 +329,7 @@ export function BluetoothPrinterSection() {
           <select
             id="bt-print-speed"
             className="input"
-            value={speed}
+            value={effectiveSpeed}
             onChange={(e) => setSpeed(e.target.value as BluetoothPrintSpeed)}
           >
             <option value="balanced">
@@ -323,7 +352,7 @@ export function BluetoothPrinterSection() {
           >
             <span>{t('Print Darkness', 'မင်အရောင်အရင့်အဖျော့')}</span>
             <span style={{ color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
-              {densityLabel} ({densityThreshold})
+              {densityLabel} ({effectiveDensity})
             </span>
           </label>
           <input
@@ -332,7 +361,7 @@ export function BluetoothPrinterSection() {
             min={110}
             max={210}
             step={5}
-            value={densityThreshold}
+            value={effectiveDensity}
             onChange={(e) => setDensityThreshold(Number(e.target.value))}
             style={{ width: '100%', accentColor: 'var(--primary)' }}
           />
@@ -345,7 +374,7 @@ export function BluetoothPrinterSection() {
           <select
             id="bt-feed-lines"
             className="input"
-            value={feedLines}
+            value={effectiveFeedLines}
             onChange={(e) => setFeedLines(Number(e.target.value))}
           >
             {[2, 3, 4, 5, 6].map((n) => (
@@ -370,7 +399,7 @@ export function BluetoothPrinterSection() {
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 'var(--text-sm)' }}>
           <input
             type="checkbox"
-            checked={autoPrintAfterSale}
+            checked={effectiveAutoPrint}
             onChange={(e) => setAutoPrintAfterSale(e.target.checked)}
           />
           <span>
@@ -384,7 +413,7 @@ export function BluetoothPrinterSection() {
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 'var(--text-sm)' }}>
           <input
             type="checkbox"
-            checked={autoCut}
+            checked={effectiveAutoCut}
             onChange={(e) => setAutoCut(e.target.checked)}
           />
           <Scissors size={14} strokeWidth={1.75} style={{ color: 'var(--text-muted)' }} />
@@ -399,7 +428,7 @@ export function BluetoothPrinterSection() {
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 'var(--text-sm)' }}>
           <input
             type="checkbox"
-            checked={openCashDrawer}
+            checked={effectiveOpenCashDrawer}
             onChange={(e) => setOpenCashDrawer(e.target.checked)}
           />
           <span>

@@ -50,9 +50,18 @@ function buildFontString(fontSize: number, bold?: boolean): string {
   return `${bold ? 700 : 500} ${fontSize}px ${THERMAL_FONT_FAMILY}`;
 }
 
+/** Split text into grapheme clusters so Myanmar combining marks never detach across lines. */
+function splitGraphemes(text: string): string[] {
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    return Array.from(segmenter.segment(text), (s) => s.segment);
+  }
+  return Array.from(text);
+}
+
 /**
  * Word- and grapheme-safe line wrapper for English + Myanmar strings
- * (Myanmar text often has no ASCII spaces between words, so falls back cleanly to character splits).
+ * (Myanmar text often has no ASCII spaces between words, so falls back cleanly to grapheme cluster splits).
  */
 function wrapTextToWidth(
   ctx: CanvasRenderingContext2D,
@@ -90,14 +99,18 @@ function wrapTextToWidth(
         current = token;
       }
 
-      // Break single long tokens (e.g., long Myanmar phrases without spaces or long invoice codes)
-      while (current.length > 1 && ctx.measureText(current).width > safeMax) {
-        let cut = current.length - 1;
-        while (cut > 1 && ctx.measureText(current.slice(0, cut)).width > safeMax) {
-          cut -= 1;
+      // Break single long tokens along grapheme boundaries (preserves Myanmar consonant+vowel stacks)
+      if (ctx.measureText(current).width > safeMax) {
+        let graphemes = splitGraphemes(current);
+        while (graphemes.length > 1 && ctx.measureText(graphemes.join('')).width > safeMax) {
+          let cut = graphemes.length - 1;
+          while (cut > 1 && ctx.measureText(graphemes.slice(0, cut).join('')).width > safeMax) {
+            cut -= 1;
+          }
+          lines.push(graphemes.slice(0, cut).join(''));
+          graphemes = graphemes.slice(cut);
         }
-        lines.push(current.slice(0, cut));
-        current = current.slice(cut);
+        current = graphemes.join('');
       }
     }
 

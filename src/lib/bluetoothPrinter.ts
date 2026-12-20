@@ -604,7 +604,7 @@ export async function sendEscPosSegments(
     let preferWithoutResp = info.writeMode === 'withoutResponse';
     const canFallbackToWithResp = Boolean(characteristic.properties?.write);
 
-    const writeWithModeFallback = async (bytes: Uint8Array) => {
+    const writeChunkWithModeFallback = async (bytes: Uint8Array) => {
       try {
         await writeCharacteristicChunk(characteristic, bytes, preferWithoutResp);
       } catch (err) {
@@ -629,23 +629,23 @@ export async function sendEscPosSegments(
         const chunk = segment.subarray(offset, end);
         offset = end;
 
-        try {
-          await writeWithModeFallback(chunk);
-        } catch (err) {
-          // Adaptive MTU fallback: some BLE printers only accept 20-byte ATT payloads.
-          // Lowering activeChunkSize immediately ensures subsequent chunks in the same band are already 20B.
-          if (activeChunkSize > 20 && chunk.byteLength > 20) {
+        if (activeChunkSize > 20 && chunk.byteLength > 20) {
+          try {
+            // Try current fast/balanced chunk size first without permanently downgrading writeWithoutResponse
+            await writeCharacteristicChunk(characteristic, chunk, preferWithoutResp);
+          } catch {
+            // Adaptive MTU fallback: drop to 20B first while keeping fast writeWithoutResponse if supported
             activeChunkSize = 20;
             const subChunks = splitBytesIntoChunks(chunk, 20);
             for (const sub of subChunks) {
-              await writeWithModeFallback(sub);
+              await writeChunkWithModeFallback(sub);
               if (profile.chunkDelayMs > 0) {
                 await sleep(Math.max(profile.chunkDelayMs, 20));
               }
             }
-          } else {
-            throw err;
           }
+        } else {
+          await writeChunkWithModeFallback(chunk);
         }
 
         sentBytes += chunk.byteLength;

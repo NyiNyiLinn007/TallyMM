@@ -60,9 +60,24 @@ export default function Receipt({ data, onNewSale, closeLabel, autoPrintOnMount 
   const { businessName, businessNameMm, address, phone, logo, receiptFooter } = useSettingsStore();
   const { t } = useI18n();
   const { addToast } = useToast();
-  const [paperSize, setPaperSize] = useState<ThermalReceiptPaperSize>(() => getSavedThermalPaperSize());
+  const [paperSize, setPaperSize] = useState<ThermalReceiptPaperSize>('80mm');
   const setBtPaperWidth = useBluetoothPrinterStore((s) => s.setPaperWidth);
   const autoPrintedInvoiceRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setPaperSize(getSavedThermalPaperSize());
+  }, [data.invoiceNumber]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onNewSale();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onNewSale]);
 
   const handleSelectPaperSize = (size: ThermalReceiptPaperSize) => {
     setPaperSize(size);
@@ -145,7 +160,7 @@ export default function Receipt({ data, onNewSale, closeLabel, autoPrintOnMount 
 
     void btState
       .printBlocks(buildBluetoothBlocks(), {
-        paperWidth: paperSize,
+        paperWidth: getSavedThermalPaperSize(),
         openCashDrawerOverride: isFreshCashSale ? undefined : false,
         allowPromptIfDisconnected: false,
       })
@@ -154,7 +169,7 @@ export default function Receipt({ data, onNewSale, closeLabel, autoPrintOnMount 
           addToast(res.error, 'error');
         }
       });
-  }, [addToast, autoPrintOnMount, buildBluetoothBlocks, data.invoiceNumber, isFreshCashSale, paperSize]);
+  }, [addToast, autoPrintOnMount, buildBluetoothBlocks, data.invoiceNumber, isFreshCashSale]);
 
   return (
     <div className="modal-backdrop print-modal-backdrop" onClick={onNewSale}>

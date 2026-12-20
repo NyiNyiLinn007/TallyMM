@@ -1,13 +1,17 @@
 /**
  * TallyMM Telegram Support & AI Assistant Bot Service (@tallymm_bot).
  *
- * Features:
- * - Zero-cost interactive Inline Menu + slash commands (/start, /menu, /pricing, /guide, /support, /myid)
- * - Live DB pricing & /guide grounded Gemini Flash AI Q&A with per-chat DB rate limiting
- * - Privacy-safe 2-way Admin Handoff (Customer -> Admin with [#CID:...], Admin swipe-reply -> Customer)
- * - Fire-and-forget Real-Time Admin Notifications (new payment slips, store feedback, verified signups)
+ * Security & Reliability Hardening:
+ * - Strict anchored `[#CID:<positive_id>]` + `reply_to_message.from?.is_bot` verification
+ *   + untrusted input neutralization preventing arbitrary chat relay injection.
+ * - Per-chat DB rate limits on AI Q&A (fail-closed), /support relay, and callback queries,
+ *   plus cross-instance `update_id` deduplication.
+ * - Gemini API key transmitted via `x-goog-api-key` header (never URL query strings).
+ * - Admin alerts scheduled via Next.js `after()` so user API mutations return immediately.
  */
+import { after } from 'next/server';
 import { getAllPlanConfigs, getPlatformConfig } from '@/lib/planCache';
+import { resolveEffectiveTrialOffer } from '@/lib/planHelpers';
 import { consumeRateLimit } from '@/lib/rateLimit';
 import {
   buildLivePricingTelegramMessage,
@@ -16,6 +20,7 @@ import {
   buildWelcomeTelegramMessage,
   escapeTelegramHtml,
   extractAdminReplyTargetChatId,
+  sanitizeTelegramRelayText,
 } from '@/lib/telegramKnowledge';
 
 const TELEGRAM_API_BASE = 'https://api.telegram.org';
@@ -40,8 +45,11 @@ export interface TelegramMessage {
   chat: TelegramChat;
   text?: string;
   caption?: string;
+  photo?: unknown[];
+  document?: unknown;
   reply_to_message?: {
     message_id: number;
+    from?: TelegramUser;
     text?: string;
     caption?: string;
   };
@@ -101,13 +109,21 @@ function getAdminChatId(): string | null {
   return process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || null;
 }
 
+function stripTelegramHtmlToPlain(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
 async function callTelegramApi(
   method: string,
   payload: Record<string, unknown>,
-  timeoutMs = 8000
-): Promise<boolean> {
+  timeoutMs = 5000
+): Promise<{ ok: boolean; status: number }> {
   const token = getBotToken();
-  if (!token) return false;
+  if (!token) return { ok: false, status: 0 };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -118,10 +134,10 @@ async function callTelegramApi(
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    return res.ok;
+    return { ok: res.ok, status: res.status };
   } catch (err) {
     console.error(`[Telegram] ${method} failed:`, err instanceof Error ? err.message : err);
-    return false;
+    return { ok: false, status: 0 };
   } finally {
     clearTimeout(timer);
   }
@@ -130,7 +146,8 @@ async function callTelegramApi(
 export async function sendTelegramHtmlMessage(
   chatId: number | string,
   htmlText: string,
-  inlineKeyboard?: InlineButton[][]
+  inlineKeyboard?: InlineButton[][],
+  timeoutMs = 5000
 ): Promise<boolean> {
   const truncated = htmlText.length > 3900 ? `${htmlText.slice(0, 3890)}…` : htmlText;
   const payload: Record<string, unknown> = {
@@ -141,29 +158,47 @@ export async function sendTelegramHtmlMessage(
     ...(inlineKeyboard ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {}),
   };
 
-  const ok = await callTelegramApi('sendMessage', payload);
-  if (ok) return true;
+  const result = await callTelegramApi('sendMessage', payload, timeoutMs);
+  if (result.ok) return true;
 
-  // Fallback to plain text if Telegram rejects any HTML formatting edge case
-  return callTelegramApi('sendMessage', {
-    chat_id: chatId,
-    text: truncated.replace(/<[^>]+>/g, ''),
-    disable_web_page_preview: true,
-    ...(inlineKeyboard ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {}),
-  });
+  // Only retry as plain text on HTTP 400 (malformed HTML entity/tag); never double-wait on timeouts/5xx/429
+  if (result.status !== 400) return false;
+
+  const fallback = await callTelegramApi(
+    'sendMessage',
+    {
+      chat_id: chatId,
+      text: stripTelegramHtmlToPlain(truncated),
+      disable_web_page_preview: true,
+      ...(inlineKeyboard ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {}),
+    },
+    timeoutMs
+  );
+  return fallback.ok;
 }
 
 /**
- * Fire-and-forget real-time Admin alert via @tallymm_bot.
- * Safely no-ops if TELEGRAM_BOT_TOKEN or TELEGRAM_ADMIN_CHAT_ID is not configured.
+ * Non-blocking real-time Admin alert via @tallymm_bot.
+ * Uses Next.js `after()` so API responses return immediately without waiting on Telegram HTTP latency.
  */
-export async function notifyAdminTelegram(htmlText: string): Promise<void> {
+export function notifyAdminTelegram(htmlText: string): void {
   const adminChatId = getAdminChatId();
   if (!adminChatId || !getBotToken()) return;
+
+  const safeHtml = sanitizeTelegramRelayText(htmlText);
+  const task = async () => {
+    try {
+      await sendTelegramHtmlMessage(adminChatId, safeHtml, undefined, 3500);
+    } catch {
+      // Never let notification failures affect core business mutations
+    }
+  };
+
   try {
-    await sendTelegramHtmlMessage(adminChatId, htmlText);
+    after(task);
   } catch {
-    // Never let notification failures affect core business mutations
+    // Fallback when invoked outside Next.js request scope (e.g., scripts or tests)
+    void task();
   }
 }
 
@@ -175,19 +210,25 @@ async function askGeminiSupport(
   if (!apiKey) return null;
 
   const primaryModel = process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest';
-  const modelsToTry =
+  const attempts: Array<{ model: string; timeoutMs: number }> =
     primaryModel === 'gemini-flash-lite-latest'
-      ? [primaryModel]
-      : [primaryModel, 'gemini-flash-lite-latest'];
+      ? [{ model: primaryModel, timeoutMs: 8000 }]
+      : [
+          { model: primaryModel, timeoutMs: 8000 },
+          { model: 'gemini-flash-lite-latest', timeoutMs: 6000 },
+        ];
 
-  for (const model of modelsToTry) {
+  for (const { model, timeoutMs } of attempts) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14_000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const url = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`;
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify({
           systemInstruction: {
             parts: [{ text: systemPrompt }],
@@ -235,7 +276,7 @@ function formatSenderDisplay(from?: TelegramUser): string {
   if (!from) return 'Customer';
   const fullName = [from.first_name, from.last_name].filter(Boolean).join(' ').trim();
   const handle = from.username ? ` (@${from.username})` : '';
-  return `${fullName || 'Customer'}${handle}`;
+  return sanitizeTelegramRelayText(`${fullName || 'Customer'}${handle}`);
 }
 
 async function handleCustomerSupportRelay(
@@ -255,20 +296,42 @@ async function handleCustomerSupportRelay(
     return;
   }
 
+  // Rate-limit customer support relay (fail-closed) to protect Admin chat from spam floods
+  try {
+    const rate = await consumeRateLimit(`tg:sup:${chatId}`, {
+      limit: 5,
+      windowMs: 10 * 60_000,
+    });
+    if (!rate.allowed) {
+      await sendTelegramHtmlMessage(
+        chatId,
+        `⏳ Admin ထံ စာပို့မှုများနေပါသဖြင့် ${Math.max(1, Math.ceil(rate.retryAfterSeconds / 60))} မိနစ်ခန့် စောင့်ပြီး ထပ်ပို့ပေးပါ။`,
+        COMPACT_FOOTER_KEYBOARD
+      );
+      return;
+    }
+  } catch (err) {
+    console.error('[Telegram] Support relay rate limit failed:', err);
+    await sendTelegramHtmlMessage(
+      chatId,
+      `⚠️ ခဏအကြာ ထပ်မံကြိုးစားပေးပါ သို့မဟုတ် support@tallymm.shop သို့ အီးမေးလ်ပို့ပေးပါ။`,
+      COMPACT_FOOTER_KEYBOARD
+    );
+    return;
+  }
+
   if (!adminChatId) {
     const platform = await getPlatformConfig();
     await sendTelegramHtmlMessage(
       chatId,
-      [
-        `🙏 ကျေးဇူးတင်ပါတယ်။ လက်ရှိ Admin live relay မချိတ်ဆက်ရသေးပါသဖြင့် <b>${escapeTelegramHtml(platform.supportEmail || 'support@tallymm.shop')}</b> သို့မဟုတ် Dashboard ရှိ <b>Send Feedback (/feedback)</b> မှ ဆက်သွယ်ပေးပါ။`,
-      ].join('\n'),
+      `🙏 ကျေးဇူးတင်ပါတယ်။ လက်ရှိ Admin live relay မချိတ်ဆက်ရသေးပါသဖြင့် <b>${escapeTelegramHtml(platform.supportEmail || 'support@tallymm.shop')}</b> သို့မဟုတ် Dashboard ရှိ <b>Send Feedback (/feedback)</b> မှ ဆက်သွယ်ပေးပါ။`,
       COMPACT_FOOTER_KEYBOARD
     );
     return;
   }
 
   const sender = escapeTelegramHtml(formatSenderDisplay(from));
-  const safeBody = escapeTelegramHtml(trimmed.slice(0, 2000));
+  const safeBody = escapeTelegramHtml(sanitizeTelegramRelayText(trimmed.slice(0, 2000)));
 
   const adminMsg = [
     `📩 <b>TallyMM Customer Support Message</b>`,
@@ -297,21 +360,35 @@ async function handleCustomerSupportRelay(
 }
 
 async function handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> {
-  await callTelegramApi('answerCallbackQuery', { callback_query_id: query.id });
+  await callTelegramApi('answerCallbackQuery', { callback_query_id: query.id }, 3000);
+
+  if (query.from?.is_bot) return;
+  if (query.message?.chat.type !== 'private') return;
 
   const chatId = query.message?.chat.id;
   if (!chatId || !query.data) return;
+
+  try {
+    const rate = await consumeRateLimit(`tg:cb:${chatId}`, {
+      limit: 30,
+      windowMs: 60_000,
+    });
+    if (!rate.allowed) return;
+  } catch {
+    return;
+  }
 
   const [plans, platform] = await Promise.all([
     getAllPlanConfigs(),
     getPlatformConfig(),
   ]);
+  const offer = resolveEffectiveTrialOffer(platform, plans);
 
   switch (query.data) {
     case 'menu:home':
       await sendTelegramHtmlMessage(
         chatId,
-        buildWelcomeTelegramMessage(platform.defaultTrialDays),
+        buildWelcomeTelegramMessage(offer.canSelfRegister ? offer.days : 0),
         MAIN_MENU_KEYBOARD
       );
       return;
@@ -367,7 +444,7 @@ async function handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> 
     default:
       await sendTelegramHtmlMessage(
         chatId,
-        buildWelcomeTelegramMessage(platform.defaultTrialDays),
+        buildWelcomeTelegramMessage(offer.canSelfRegister ? offer.days : 0),
         MAIN_MENU_KEYBOARD
       );
   }
@@ -379,12 +456,26 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
 
   const chatId = msg.chat.id;
   const rawText = (msg.text || msg.caption || '').trim();
-  if (!rawText) return;
+
+  if (!rawText) {
+    if (msg.photo || msg.document) {
+      await sendTelegramHtmlMessage(
+        chatId,
+        `📎 ဓာတ်ပုံ/ဖိုင် ပို့လိုပါက ငွေလွှဲစလစ်အတွက် <b>https://tallymm.shop/billing</b> မှ တိုက်ရိုက်တင်နိုင်ပြီး၊ Admin ထံ မေးမြန်းလိုပါက <code>/support သင့်မေးခွန်း</code> ဖြင့် စာသားပို့ပေးပါ။`,
+        COMPACT_FOOTER_KEYBOARD
+      );
+    }
+    return;
+  }
 
   const adminChatId = getAdminChatId();
 
-  // 1. Admin 1-tap reply relay back to customer
-  if (adminChatId && String(chatId) === adminChatId && msg.reply_to_message) {
+  // 1. Admin 1-tap reply relay back to customer (strict bot-authored message + anchored header check)
+  if (
+    adminChatId &&
+    String(chatId) === adminChatId &&
+    msg.reply_to_message?.from?.is_bot === true
+  ) {
     const repliedText = msg.reply_to_message.text || msg.reply_to_message.caption || '';
     const targetChatId = extractAdminReplyTargetChatId(repliedText);
     if (targetChatId) {
@@ -415,10 +506,14 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
   }
 
   if (command === '/start' || command === '/menu' || command === '/help') {
-    const platform = await getPlatformConfig();
+    const [plans, platform] = await Promise.all([
+      getAllPlanConfigs(),
+      getPlatformConfig(),
+    ]);
+    const offer = resolveEffectiveTrialOffer(platform, plans);
     await sendTelegramHtmlMessage(
       chatId,
-      buildWelcomeTelegramMessage(platform.defaultTrialDays),
+      buildWelcomeTelegramMessage(offer.canSelfRegister ? offer.days : 0),
       MAIN_MENU_KEYBOARD
     );
     return;
@@ -455,14 +550,15 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
 
   // If user directly replied to the bot's contact prompt, treat it as a support message
   if (
-    msg.reply_to_message?.text &&
+    msg.reply_to_message?.from?.is_bot === true &&
+    msg.reply_to_message.text &&
     msg.reply_to_message.text.includes('Admin ထံ တိုက်ရိုက်ဆက်သွယ်ရန်')
   ) {
     await handleCustomerSupportRelay(chatId, msg.from, rawText);
     return;
   }
 
-  // 3. Free-text AI Q&A (Rate-limited per chat ID)
+  // 3. Free-text AI Q&A (Fail-closed per-chat DB rate limit)
   try {
     const rate = await consumeRateLimit(`tg:ai:${chatId}`, {
       limit: 20,
@@ -477,10 +573,16 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
       return;
     }
   } catch (err) {
-    console.error('[Telegram] Rate limit check failed:', err);
+    console.error('[Telegram] AI rate limit failed (fail-closed):', err);
+    await sendTelegramHtmlMessage(
+      chatId,
+      `🙏 လောလောဆယ် AI အဖြေပေးစနစ် ယာယီမအားလပ်ပါ။ အောက်ပါ မီနူးခလုတ်များမှ အချက်အလက်များ ကြည့်နိုင်ပါသည်။`,
+      MAIN_MENU_KEYBOARD
+    );
+    return;
   }
 
-  await callTelegramApi('sendChatAction', { chat_id: chatId, action: 'typing' });
+  await callTelegramApi('sendChatAction', { chat_id: chatId, action: 'typing' }, 2500);
 
   const [plans, platform] = await Promise.all([
     getAllPlanConfigs(),
@@ -512,6 +614,19 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
 
 /** Main entry point invoked by POST /api/webhooks/telegram. */
 export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void> {
+  // Cross-instance deduplication prevents duplicate AI replies if Telegram retries a slow webhook
+  if (typeof update.update_id === 'number' && update.update_id > 0) {
+    try {
+      const dedup = await consumeRateLimit(`tg:upd:${update.update_id}`, {
+        limit: 1,
+        windowMs: 5 * 60_000,
+      });
+      if (!dedup.allowed) return;
+    } catch {
+      // Allow processing if dedup store hiccups rather than silently dropping user messages
+    }
+  }
+
   if (update.callback_query) {
     await handleCallbackQuery(update.callback_query);
     return;

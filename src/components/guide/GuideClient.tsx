@@ -177,12 +177,25 @@ export function GuideClient({ supportTelegram }: GuideClientProps) {
         aria-label={t('Guide Chapters', 'လမ်းညွှန်အခန်းများ')}
       >
         {ALL_CHAPTERS.map((ch) => (
-          <a key={ch.id} href={`#${ch.id}`} className="guide-mobile-toc-pill">
+          <a
+            key={ch.id}
+            href={`#${ch.id}`}
+            className="guide-mobile-toc-pill"
+            onClick={() => {
+              if (searchQuery) setSearchQuery('');
+            }}
+          >
             <GuideChapterIcon icon={ch.icon} size={13} />
             <span>{pick(ch.badge)}</span>
           </a>
         ))}
-        <a href="#faq" className="guide-mobile-toc-pill">
+        <a
+          href="#faq"
+          className="guide-mobile-toc-pill"
+          onClick={() => {
+            if (searchQuery) setSearchQuery('');
+          }}
+        >
           <HelpCircle size={13} strokeWidth={1.75} />
           <span>FAQ</span>
         </a>
@@ -197,7 +210,13 @@ export function GuideClient({ supportTelegram }: GuideClientProps) {
             <ul className="guide-toc-list">
               {ALL_CHAPTERS.map((ch) => (
                 <li key={ch.id}>
-                  <a href={`#${ch.id}`} className="guide-toc-link">
+                  <a
+                    href={`#${ch.id}`}
+                    className="guide-toc-link"
+                    onClick={() => {
+                      if (searchQuery) setSearchQuery('');
+                    }}
+                  >
                     <span className="guide-toc-icon">
                       <GuideChapterIcon icon={ch.icon} size={14} />
                     </span>
@@ -208,7 +227,13 @@ export function GuideClient({ supportTelegram }: GuideClientProps) {
                 </li>
               ))}
               <li>
-                <a href="#faq" className="guide-toc-link">
+                <a
+                  href="#faq"
+                  className="guide-toc-link"
+                  onClick={() => {
+                    if (searchQuery) setSearchQuery('');
+                  }}
+                >
                   <span className="guide-toc-icon">
                     <HelpCircle size={14} strokeWidth={1.75} />
                   </span>
@@ -315,6 +340,8 @@ export function GuideClient({ supportTelegram }: GuideClientProps) {
         src={zoomImage?.src || ''}
         alt={zoomImage?.title || 'TallyMM Guide Screenshot'}
         title={zoomImage?.title}
+        variant="wide"
+        whiteFrame={false}
         onClose={() => setZoomImage(null)}
       />
     </div>

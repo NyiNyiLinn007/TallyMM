@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import {
@@ -24,8 +24,26 @@ interface ShiftReportModalProps {
 export function ShiftReportModal({ reportShift, onClose }: ShiftReportModalProps) {
   const { t } = useI18n();
   const { businessName, businessNameMm, address, phone } = useSettingsStore();
-  const [paperSize, setPaperSize] = useState<ThermalReceiptPaperSize>(() => getSavedThermalPaperSize());
+  const [paperSize, setPaperSize] = useState<ThermalReceiptPaperSize>('80mm');
   const setBtPaperWidth = useBluetoothPrinterStore((s) => s.setPaperWidth);
+
+  useEffect(() => {
+    if (reportShift) {
+      setPaperSize(getSavedThermalPaperSize());
+    }
+  }, [reportShift]);
+
+  useEffect(() => {
+    if (!reportShift) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [reportShift, onClose]);
 
   const handleSelectPaperSize = (size: ThermalReceiptPaperSize) => {
     setPaperSize(size);

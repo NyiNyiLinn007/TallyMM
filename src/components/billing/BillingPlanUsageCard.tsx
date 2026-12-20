@@ -88,7 +88,7 @@ export function BillingPlanUsageCard({
         </div>
 
         {expiryDate ? (
-          <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+          <div className="billing-validity-block">
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
               {store.subscriptionStatus === 'TRIALING'
                 ? t('Trial Ends', 'အစမ်းသုံး ကုန်ဆုံးရက်')
@@ -106,7 +106,7 @@ export function BillingPlanUsageCard({
             </div>
           </div>
         ) : isIndefiniteActivePaid ? (
-          <div style={{ textAlign: 'right' }}>
+          <div className="billing-validity-block">
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
               {t('Plan Validity', 'Plan သက်တမ်း')}
             </div>

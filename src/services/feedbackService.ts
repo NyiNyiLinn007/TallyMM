@@ -133,7 +133,7 @@ export async function createStoreFeedback(
     return row;
   });
 
-  await notifyAdminTelegram(
+  notifyAdminTelegram(
     [
       `💬 <b>New Store Owner Feedback</b>`,
       `🏪 <b>Store:</b> ${escapeTelegramHtml(user.store.name)}`,

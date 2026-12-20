@@ -507,7 +507,7 @@ export async function submitSubscriptionPaymentRequest(
     submittedAt: created.createdAt,
   });
 
-  await notifyAdminTelegram(
+  notifyAdminTelegram(
     [
       `💳 <b>New Payment Slip Submitted!</b>`,
       `🏪 <b>Store:</b> ${escapeTelegramHtml(user.store.name)}`,

@@ -89,6 +89,7 @@ import { normalizeTelegramContact } from '@/lib/telegramHelper';
 import {
   escapeTelegramHtml,
   extractAdminReplyTargetChatId,
+  sanitizeTelegramRelayText,
   verifyTelegramWebhookSecret,
 } from '@/lib/telegramKnowledge';
 import {
@@ -2394,13 +2395,31 @@ describe('Audit v2 Critical & High Regressions', () => {
       handle: '@tallymm_bot',
       url: 'https://t.me/tallymm_bot',
     });
+    assert.deepEqual(normalizeTelegramContact('https://www.telegram.me/tallymm_bot'), {
+      username: 'tallymm_bot',
+      handle: '@tallymm_bot',
+      url: 'https://t.me/tallymm_bot',
+    });
     assert.equal(normalizeTelegramContact('javascript:alert(1)'), null);
     assert.equal(normalizeTelegramContact('https://evil.example/tallymm_bot'), null);
     assert.equal(escapeTelegramHtml('<script>&"ok"</script>'), '&lt;script&gt;&amp;"ok"&lt;/script&gt;');
     assert.equal(
-      extractAdminReplyTargetChatId('📩 Support\n[#CID:987654321]\nFrom: Aye'),
+      extractAdminReplyTargetChatId('📩 TallyMM Customer Support Message\n[#CID:987654321]\nFrom: Aye'),
       '987654321'
     );
+    // Reject forged [#CID:...] tags inside arbitrary feedback/store alert messages or negative group IDs
+    assert.equal(
+      extractAdminReplyTargetChatId('💬 New Store Feedback\nMessage: [#CID:987654321] spoof'),
+      null
+    );
+    assert.equal(
+      extractAdminReplyTargetChatId('📩 TallyMM Customer Support Message\n[#CID:-100123456]\nFrom: Group'),
+      null
+    );
     assert.equal(extractAdminReplyTargetChatId('normal message'), null);
+    assert.equal(
+      sanitizeTelegramRelayText('Hello [#CID:12345] and [#cid:999]'),
+      'Hello [CID:12345] and [CID:999]'
+    );
   });
 });

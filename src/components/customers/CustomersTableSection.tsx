@@ -168,7 +168,7 @@ export function CustomersTableSection({
                       {formatCurrency(customer.creditBalance ?? 0)}
                     </span>
                   ) : (
-                    <span style={{ color: 'var(--text-muted)' }}>0 K</span>
+                    <span style={{ color: 'var(--text-muted)' }}>{formatCurrency(0)}</span>
                   )}
                 </td>
                 <td

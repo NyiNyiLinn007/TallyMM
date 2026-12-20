@@ -2,9 +2,9 @@
 
 import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useI18n } from '@/lib/i18n';
-import { useToast } from '@/contexts/ToastContext';
 import { useBluetoothPrinterStore } from '@/store/bluetoothPrinterStore';
 import { isWebBluetoothSupported } from '@/lib/bluetoothPrinter';
+import { BluetoothPrinterSection } from '@/components/settings/BluetoothPrinterSection';
 import {
   ChevronLeft,
   WifiOff,
@@ -78,13 +78,11 @@ export function POSToolbar({
   onOpenShortcuts,
 }: POSToolbarProps) {
   const { language, t } = useI18n();
-  const { addToast } = useToast();
   const btStatus = useBluetoothPrinterStore((s) => s.status);
   const btPrinter = useBluetoothPrinterStore((s) => s.connectedPrinter);
-  const btConnect = useBluetoothPrinterStore((s) => s.connect);
-  const btDisconnect = useBluetoothPrinterStore((s) => s.disconnect);
   const btSyncStatus = useBluetoothPrinterStore((s) => s.syncConnectionStatus);
   const [btSupported, setBtSupported] = useState(false);
+  const [showBtModal, setShowBtModal] = useState(false);
 
   useEffect(() => {
     const ok = isWebBluetoothSupported();
@@ -94,25 +92,14 @@ export function POSToolbar({
     }
   }, [btSyncStatus]);
 
-  const handleBluetoothQuickToggle = async () => {
-    if (btStatus === 'connected') {
-      btDisconnect();
-      addToast(
-        t('Bluetooth printer disconnected', 'Bluetooth ပရင်တာ ချိတ်ဆက်မှု ဖြုတ်ပြီးပါပြီ'),
-        'info'
-      );
-      return;
-    }
-    const res = await btConnect();
-    if (res.ok) {
-      addToast(
-        t('Bluetooth printer connected', 'Bluetooth ပရင်တာ ချိတ်ဆက်ပြီးပါပြီ'),
-        'success'
-      );
-    } else if (!res.cancelled && res.error) {
-      addToast(res.error, 'error');
-    }
-  };
+  useEffect(() => {
+    if (!showBtModal) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setShowBtModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showBtModal]);
 
   return (
     <>
@@ -168,8 +155,8 @@ export function POSToolbar({
                       'အော့ဖ်လိုင်းမုဒ် — အရောင်းများကို ယာယီသိမ်းထားပါမည်'
                     )
                   : t(
-                      'Offline — internet connection required on Free plan',
-                      'အော့ဖ်လိုင်း — Free Plan တွင် အင်တာနက်လိုအပ်ပါသည်'
+                      'Offline — offline queue is disabled on your current plan',
+                      'အော့ဖ်လိုင်း — လက်ရှိ Plan တွင် အော့ဖ်လိုင်းမုဒ် မဖွင့်ထားပါ'
                     )
               }
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
@@ -224,12 +211,12 @@ export function POSToolbar({
             <button
               type="button"
               className={`btn btn-sm ${btStatus === 'connected' ? 'btn-secondary' : 'btn-ghost'}`}
-              onClick={handleBluetoothQuickToggle}
-              disabled={btStatus === 'connecting' || btStatus === 'printing'}
+              onClick={() => setShowBtModal(true)}
+              aria-label={t('Bluetooth Thermal Printer Settings', 'Bluetooth ပရင်တာ ဆက်တင်')}
               title={
                 btStatus === 'connected' && btPrinter
-                  ? `${t('Bluetooth Printer Connected (Click to Disconnect)', 'Bluetooth ပရင်တာချိတ်ဆက်ထားသည် (ဖြုတ်ရန်နှိပ်ပါ)')}: ${btPrinter.name}`
-                  : t('Connect Bluetooth Thermal Printer', 'Bluetooth အပူပရင်တာ ချိတ်ဆက်ရန်')
+                  ? `${t('Bluetooth Printer Connected (Open Settings)', 'Bluetooth ပရင်တာချိတ်ဆက်ထားသည် (ဆက်တင်ဖွင့်ရန်)')}: ${btPrinter.name}`
+                  : t('Bluetooth Thermal Printer Setup', 'Bluetooth အပူပရင်တာ ချိတ်ဆက်ရန်')
               }
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 8px' }}
             >
@@ -330,6 +317,48 @@ export function POSToolbar({
           </button>
         ))}
       </div>
+      {/* Direct Bluetooth Thermal Printer Modal (accessible to Cashiers & Managers directly from POS) */}
+      {showBtModal && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setShowBtModal(false)}
+          style={{ zIndex: 1200 }}
+        >
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('Direct Bluetooth Thermal Printer', 'Bluetooth အပူပရင်တာ တိုက်ရိုက်ချိတ်ဆက်မှု')}
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: 620, width: '94vw' }}
+          >
+            <div className="modal-header">
+              <span
+                className="modal-title"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              >
+                {btStatus === 'connected' ? (
+                  <BluetoothConnected size={18} strokeWidth={1.75} style={{ color: 'var(--success)' }} />
+                ) : (
+                  <Bluetooth size={18} strokeWidth={1.75} />
+                )}
+                {t('Direct Bluetooth Thermal Printer', 'Bluetooth အပူပရင်တာ တိုက်ရိုက်ချိတ်ဆက်မှု')}
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setShowBtModal(false)}
+                aria-label={t('close')}
+              >
+                <X size={16} strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ maxHeight: '78vh', overflowY: 'auto' }}>
+              <BluetoothPrinterSection compact />
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

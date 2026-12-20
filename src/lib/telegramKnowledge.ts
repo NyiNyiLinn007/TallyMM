@@ -3,7 +3,7 @@
  * Side-effect free and deterministically unit-testable in Node.
  */
 import crypto from 'crypto';
-import type { PlanConfigDTO, PlatformConfigDTO } from '@/lib/planHelpers';
+import { resolveEffectiveTrialOffer, type PlanConfigDTO, type PlatformConfigDTO } from '@/lib/planHelpers';
 import {
   GUIDE_CHAPTERS_PART_1,
   GUIDE_CHAPTERS_PART_2,
@@ -31,10 +31,18 @@ export function escapeTelegramHtml(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
-/** Extract `[#CID:123456789]` target customer chat ID from an Admin-replied relay message. */
+/** Neutralize `[#CID:` markers in untrusted user input so nobody can forge Admin reply routing. */
+export function sanitizeTelegramRelayText(text: string): string {
+  return text.replace(/\[#CID:/gi, '[CID:');
+}
+
+/**
+ * Extract `[#CID:123456789]` ONLY from the anchored top header of a bot-forwarded
+ * customer support message (positive private chat IDs only — never group/channel IDs).
+ */
 export function extractAdminReplyTargetChatId(text: string | null | undefined): string | null {
   if (!text) return null;
-  const match = text.match(/\[#CID:(-?\d+)\]/);
+  const match = text.match(/^📩 TallyMM Customer Support Message\r?\n\[#CID:(\d+)\](?:\r?\n|$)/);
   return match?.[1] ?? null;
 }
 
@@ -127,7 +135,7 @@ export function buildMenuTopicMessage(
         ``,
         `<b>နည်း (၁) — Direct Web Bluetooth (ကြားခံ App မလို • အကြံပြု)</b>`,
         `• Android / Windows / macOS ပေါ်ရှိ <b>Chrome / Edge</b> + <b>BLE 4.0+</b> ပရင်တာ (Xprinter, Gprinter, Rongta, Munbyn, Star, Epson)`,
-        `• <b>Settings → Bluetooth အပူပရင်တာ</b> တွင် စက္ကူဆိုဒ် (80mm/58mm) ရွေး → <b>ချိတ်ဆက်ရန်</b> → <b>စမ်းသပ်ပရင့် (EN + MM)</b> နှိပ်ပါ`,
+        `• <b>POS အပေါ်ဘားရှိ Bluetooth Icon</b> (Cashier များအပါအဝင် အားလုံးသုံးနိုင်) သို့မဟုတ် <b>Settings → Bluetooth အပူပရင်တာ</b> တွင် စက္ကူဆိုဒ် (80mm/58mm) ရွေး → <b>ချိတ်ဆက်ရန်</b> → <b>စမ်းသပ်ပရင့် (EN + MM)</b> နှိပ်ပါ`,
         `• မြန်မာစာ Unicode နှင့် ဆိုင် Logo လုံးဝမပျက်ဘဲ ထွက်ပါသည်`,
         `• စာကြောင်းပျက်နေပါက Speed ကို <b>Safe Mode (20B)</b> ပြောင်းစမ်းပါ`,
         ``,
@@ -205,6 +213,10 @@ export function buildTelegramSystemPrompt(
   plans: PlanConfigDTO[],
   platform: PlatformConfigDTO
 ): string {
+  const offer = resolveEffectiveTrialOffer(platform, plans);
+  const freePlan = plans.find((p) => p.code.toUpperCase() === 'FREE');
+  const offlineOnFree = Boolean(freePlan?.features?.offlineQueue);
+
   const publicPlans = plans
     .filter((p) => p.isPublic && p.isActive)
     .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -225,6 +237,12 @@ export function buildTelegramSystemPrompt(
     (f) => `Q: ${f.question.en}\nA: ${f.answer.en}`
   ).join('\n');
 
+  const trialSummary = offer.canSelfRegister
+    ? offer.days > 0
+      ? `Free ${offer.planCode} Trial for new signups: ${offer.days} days`
+      : 'New signups start immediately on the Free plan (no trial currently configured)'
+    : 'Self-service registration is currently paused; contact support for onboarding';
+
   return `You are the official 24/7 customer support assistant for TallyMM (https://tallymm.shop), a bilingual (English / Myanmar) cloud retail POS & profit accounting system built for Myanmar shops, mini-marts, groceries, wholesale stores, and pharmacies.
 
 STRICT RULES:
@@ -235,7 +253,7 @@ STRICT RULES:
 5. Include the most relevant official link when helpful (e.g. https://tallymm.shop/guide#hardware, https://tallymm.shop/pricing, https://tallymm.shop/register).
 
 LIVE PLANS & ADD-ON PRICING (MMK):
-- Free Pro Trial for new signups: ${platform.defaultTrialDays} days (${platform.defaultTrialPlanCode})
+- ${trialSummary}
 ${publicPlans}
 - Recurring Add-Ons (for Pro plan):
   * Extra Products (+${platform.extraProductPackSize} products): ${formatMmk(platform.extraProductMonthlyMmk)}/month or ${formatMmk(platform.extraProductYearlyMmk)}/year
@@ -244,9 +262,9 @@ ${publicPlans}
 - Payment methods for subscription: KBZPay QR, WavePay QR, Bank Transfer (upload slip + transaction ref on /billing), or instant Prepaid Voucher (TALLY-PRO-XXXX-XXXX).
 
 KEY FEATURE FACTS:
-- Direct Web Bluetooth Thermal Printing (58mm & 80mm, full Myanmar Unicode Canvas rasterizer + logo, Auto-Cut, RJ11 Cash Drawer kick, Safe Mode 20B) works on Android/Windows/macOS Chrome & Edge for BLE 4.0+ printers. Classic Bluetooth 2.0 printers use Android RawBT + standard Print. iOS Safari requires AirPrint printers.
+- Direct Web Bluetooth Thermal Printing (58mm & 80mm, full Myanmar Unicode Canvas rasterizer + logo, Auto-Cut, RJ11 Cash Drawer kick, Safe Mode 20B) works on Android/Windows/macOS Chrome & Edge for BLE 4.0+ printers. Cashiers and Managers can open Bluetooth Printer settings directly from the POS toolbar Bluetooth icon; Store Owners can also configure it in /settings. Classic Bluetooth 2.0 printers use Android RawBT + standard Print. iOS Safari requires AirPrint printers.
 - USB & Bluetooth HID barcode scanners work out-of-the-box on POS without clicking search bar, plus built-in Phone Camera Scanner.
-- Offline POS Queue works on BOTH Free and Pro plans — sales queue locally and auto-sync when internet returns.
+- Offline POS Queue is ${offlineOnFree ? 'enabled on BOTH Free and Pro plans' : 'available on the Pro plan'} — sales queue locally and auto-sync when internet returns.
 - Cash sales require opening a Cashier Shift (/shifts) first. Expected Cash = Opening + Cash Sales + Cash Debt Repayments + Paid-In - Paid-Out - Cash Refunds.
 - Net Profit = (Net Revenue - COGS) - Total Expenses, all calculated in Myanmar Standard Time (UTC+6:30).
 - Cashiers do NOT see Cost Price or Profit by default (View Cost & Profit capability disabled).

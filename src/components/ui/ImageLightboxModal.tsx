@@ -12,6 +12,7 @@ interface ImageLightboxModalProps {
   subtitle?: string;
   highlightText?: string;
   whiteFrame?: boolean;
+  variant?: 'default' | 'wide';
   onClose: () => void;
 }
 
@@ -23,9 +24,11 @@ export function ImageLightboxModal({
   subtitle,
   highlightText,
   whiteFrame = true,
+  variant = 'default',
   onClose,
 }: ImageLightboxModalProps) {
   const { t } = useI18n();
+  const isWide = variant === 'wide';
 
   useEffect(() => {
     if (!isOpen) return;
@@ -63,8 +66,8 @@ export function ImageLightboxModal({
         aria-label={title || alt}
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 'min(92vw, 460px)',
-          maxWidth: 460,
+          width: isWide ? 'min(95vw, 1120px)' : 'min(92vw, 460px)',
+          maxWidth: isWide ? 1120 : 460,
           maxHeight: '92vh',
           overflow: 'hidden',
         }}
@@ -112,8 +115,8 @@ export function ImageLightboxModal({
               alt={alt}
               style={{
                 width: '100%',
-                maxWidth: 360,
-                maxHeight: '55vh',
+                maxWidth: isWide ? '100%' : 360,
+                maxHeight: isWide ? '76vh' : '55vh',
                 objectFit: 'contain',
                 display: 'block',
                 borderRadius: whiteFrame ? 4 : 'var(--radius-md)',

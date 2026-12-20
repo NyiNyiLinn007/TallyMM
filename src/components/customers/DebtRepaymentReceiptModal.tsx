@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBluetoothPrinterStore } from '@/store/bluetoothPrinterStore';
@@ -41,8 +41,26 @@ export function DebtRepaymentReceiptModal({
   const { t } = useI18n();
   const { businessName, businessNameMm, address, phone, logo, receiptFooter } =
     useSettingsStore();
-  const [paperSize, setPaperSize] = useState<ThermalReceiptPaperSize>(() => getSavedThermalPaperSize());
+  const [paperSize, setPaperSize] = useState<ThermalReceiptPaperSize>('80mm');
   const setBtPaperWidth = useBluetoothPrinterStore((s) => s.setPaperWidth);
+
+  useEffect(() => {
+    if (data) {
+      setPaperSize(getSavedThermalPaperSize());
+    }
+  }, [data]);
+
+  useEffect(() => {
+    if (!data) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [data, onClose]);
 
   const handleSelectPaperSize = (size: ThermalReceiptPaperSize) => {
     setPaperSize(size);

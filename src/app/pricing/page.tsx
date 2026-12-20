@@ -12,6 +12,13 @@ export const metadata = {
   alternates: {
     canonical: '/pricing',
   },
+  openGraph: {
+    title: 'TallyMM Pricing & Plans (MMK)',
+    description:
+      'Start free forever or upgrade to TallyMM Pro with flexible add-ons for products, staff, and branches.',
+    url: '/pricing',
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'TallyMM Pricing & Plans' }],
+  },
 };
 
 export default async function PricingPage() {

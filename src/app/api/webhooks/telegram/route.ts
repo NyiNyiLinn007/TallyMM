@@ -7,6 +7,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyTelegramWebhookSecret } from '@/lib/telegramKnowledge';
 import { handleTelegramUpdate, type TelegramUpdate } from '@/services/telegramBotService';
 
+export const maxDuration = 30;
+
 export async function POST(request: NextRequest) {
   const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
   if (!expectedSecret) {

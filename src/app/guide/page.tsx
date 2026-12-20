@@ -13,6 +13,13 @@ export const metadata = {
   alternates: {
     canonical: '/guide',
   },
+  openGraph: {
+    title: 'TallyMM Complete User Guide & Manual (EN / MM)',
+    description:
+      'Step-by-step Myanmar & English guide with screenshots for POS checkout, Bluetooth thermal printers, barcode scanners, shifts, credit ledger, and P&L reports.',
+    url: '/guide',
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'TallyMM User Guide' }],
+  },
 };
 
 export default async function GuidePage() {

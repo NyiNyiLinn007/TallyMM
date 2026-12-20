@@ -23,7 +23,12 @@ export function normalizeTelegramContact(
     try {
       const parsed = new URL(trimmed);
       const host = parsed.hostname.toLowerCase();
-      if (host !== 't.me' && host !== 'telegram.me' && host !== 'www.t.me') {
+      if (
+        host !== 't.me' &&
+        host !== 'telegram.me' &&
+        host !== 'www.t.me' &&
+        host !== 'www.telegram.me'
+      ) {
         return null;
       }
       username = parsed.pathname.replace(/^\/+/, '').split('/')[0] ?? '';

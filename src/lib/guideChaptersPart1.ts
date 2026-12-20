@@ -382,8 +382,8 @@ export const GUIDE_CHAPTERS_PART_1: GuideChapter[] = [
             mm: 'Bluetooth အပူပရင်တာကို ပါဝါဖွင့်ပြီး သင့်ဖုန်း/ကွန်ပျူတာတွင် Bluetooth ဖွင့်ထားပါ (Android တွင် Location ပါ ဖွင့်ထားရန် လိုအပ်တတ်သည်)။',
           },
           {
-            en: 'Open Settings (/settings) → scroll to "Direct Bluetooth Thermal Printer" (available to Cashiers too!), select your paper width (80mm or 58mm), and click "Connect Bluetooth Printer".',
-            mm: 'Settings (/settings) ရှိ "Bluetooth အပူပရင်တာ တိုက်ရိုက်ချိတ်ဆက်မှု" ကတ်တွင် စက္ကူအကျယ် (80mm သို့ 58mm) ရွေးပြီး "Bluetooth ပရင်တာချိတ်ရန်" နှိပ်ပါ (Cashier များလည်း ကိုယ်တိုင်ချိတ်နိုင်သည်)။',
+            en: 'Click the Bluetooth icon on the POS top bar (available to all staff including Cashiers!) or open Settings (/settings) → "Direct Bluetooth Thermal Printer", select your paper width (80mm or 58mm), and click "Connect Bluetooth Printer".',
+            mm: 'POS အပေါ်ဘားရှိ Bluetooth ခလုတ် (Cashier များအပါအဝင် ဝန်ထမ်းအားလုံး သုံးနိုင်သည်) သို့မဟုတ် Settings (/settings) ရှိ "Bluetooth အပူပရင်တာ တိုက်ရိုက်ချိတ်ဆက်မှု" ကတ်တွင် စက္ကူအကျယ် (80mm သို့ 58mm) ရွေးပြီး "Bluetooth ပရင်တာချိတ်ရန်" နှိပ်ပါ။',
           },
           {
             en: 'Select your printer from the browser Bluetooth list (e.g. XP-58, XP-80, MPT-II, RPP02N, Gprinter) and tap Pair.',

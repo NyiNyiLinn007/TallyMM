@@ -57,7 +57,7 @@ interface BluetoothPrinterStoreState extends BluetoothPrinterConfig {
   disconnect: () => void;
   syncConnectionStatus: () => void;
   printBlocks: (
-    blocks: ThermalBlock[],
+    blocks: ThermalBlock[] | ((printer: ConnectedBluetoothPrinterInfo) => ThermalBlock[]),
     options?: {
       paperWidth?: BluetoothPaperWidth;
       openCashDrawerOverride?: boolean;
@@ -230,7 +230,8 @@ export const useBluetoothPrinterStore = create<BluetoothPrinterStoreState>()(
 
           set({ status: 'printing', printProgress: 2, lastError: null });
           try {
-            const raster = await renderThermalBlocksToRaster(blocks, {
+            const resolvedBlocks = typeof blocks === 'function' ? blocks(live) : blocks;
+            const raster = await renderThermalBlocksToRaster(resolvedBlocks, {
               paperWidth,
               densityThreshold: latest.densityThreshold,
             });

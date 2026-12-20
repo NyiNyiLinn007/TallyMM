@@ -350,7 +350,7 @@ export const GUIDE_CHAPTERS_PART_2: GuideChapter[] = [
         ],
         steps: [
           {
-            en: 'Upgrade or Renew via KBZPay / WavePay / Bank Transfer: On /billing, pick Pro (Monthly or Yearly — Yearly saves 2 months!), optionally bundle Extra Product Packs (+100), Extra Users (+1), or Extra Branches (+1), scan the QR to transfer, enter your Transaction Reference ID, upload the slip screenshot, and submit.',
+            en: 'Upgrade or Renew via KBZPay / WavePay / Bank Transfer: On /billing, pick Pro (Monthly or Yearly — Yearly saves 2 months!), optionally bundle Extra Product Packs, Extra Users (+1), or Extra Branches (+1), scan the QR to transfer, enter your Transaction Reference ID, upload the slip screenshot, and submit.',
             mm: 'KBZPay / WavePay / ဘဏ်လွှဲဖြင့် သက်တမ်းတိုးခြင်း — /billing တွင် Pro (လစဉ် သို့ နှစ်စဉ် — နှစ်စဉ်ဝယ်ပါက ၂ လစာသက်သာ) ရွေးပြီး လိုအပ်ပါက ကုန်ပစ္စည်းအပို/ဝန်ထမ်းအပို/ဆိုင်ခွဲအပို တွဲရွေး၍ QR ဖြင့်ငွေလွှဲကာ စလစ်ပုံနှင့် Transaction ID တင်ပါ။',
           },
           {

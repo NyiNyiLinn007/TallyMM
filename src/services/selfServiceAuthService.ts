@@ -345,7 +345,7 @@ export async function verifyAccountEmail(params: {
     if (!user.lastLoginAt) {
       await activateFreshTrialWindowOnFirstVerify(user.id);
     }
-    await notifyAdminTelegram(
+    notifyAdminTelegram(
       [
         `🎉 <b>New Store Account Verified!</b>`,
         `👤 <b>Owner:</b> ${escapeTelegramHtml(user.name)}`,
