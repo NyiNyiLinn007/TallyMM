@@ -4,6 +4,13 @@ import { TermsPageClient } from '@/components/marketing/LegalPagesClient';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = {
+  title: 'Terms of Service',
+  alternates: {
+    canonical: '/terms',
+  },
+};
+
 export default async function TermsPage() {
   const [allPlans, platformConfig] = await Promise.all([
     getAllPlanConfigs(),

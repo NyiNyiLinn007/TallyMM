@@ -72,7 +72,45 @@ export const metadata: Metadata = {
       'Bilingual EN/MM cloud POS for Myanmar retail shops: thermal printing, barcode scanning, inventory, credit ledger, and net profit reports.',
     images: ['/og-image.png'],
   },
+  verification: {
+    google: 'IJ40V9dpZ6AeORdfq24ukZ9GDEMHdesiZDj4FjUCJLw',
+  },
 };
+
+const STRUCTURED_DATA_JSON = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      name: 'TallyMM',
+      alternateName: 'TallyMM Business Solutions',
+      url: 'https://tallymm.shop',
+      logo: 'https://tallymm.shop/icon-512.png',
+      email: 'support@tallymm.shop',
+    },
+    {
+      '@type': 'WebSite',
+      name: 'TallyMM',
+      alternateName: 'TallyMM POS',
+      url: 'https://tallymm.shop',
+      inLanguage: ['en', 'my'],
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'TallyMM',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web, Android, Windows, macOS, iOS',
+      url: 'https://tallymm.shop',
+      description:
+        'Bilingual (English & Myanmar) cloud retail POS, inventory, credit ledger, Bluetooth thermal printing, shift cash drawer, and net profit accounting system built for Myanmar shops.',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'MMK',
+      },
+    },
+  ],
+});
 
 const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('tallymm-app-store');var parsed=raw?JSON.parse(raw):null;var st=parsed&&parsed.state?parsed.state:null;var ver=parsed&&typeof parsed.version==='number'?parsed.version:0;var t=st&&st.theme==='dark'?'dark':'light';var lightMap={teal:'#068173',cobalt:'#1F559E',amber:'#D97706',indigo:'#4F46E5',rose:'#E11D48',slate:'#122236'};var darkMap={teal:'#122236',cobalt:'#0B2449',amber:'#92400E',indigo:'#3730A3',rose:'#9F1239',slate:'#0B1624'};var rawA=st&&st.accent;if(ver<3&&(rawA==='cobalt'||rawA==='emerald'||rawA==='blue'||(ver<2&&rawA==='amber'))){rawA='teal';}var a=rawA&&lightMap[rawA]?rawA:'teal';document.documentElement.setAttribute('data-theme',t);document.documentElement.setAttribute('data-accent',a);var tc=t==='dark'?darkMap[a]:lightMap[a];var m=document.querySelector('meta[name="theme-color"]');if(m){m.setAttribute('content',tc);}if(st&&st.language==='mm'){document.documentElement.lang='my';}}catch(e){document.documentElement.setAttribute('data-theme','light');document.documentElement.setAttribute('data-accent','teal');}})();`;
 
@@ -87,6 +125,11 @@ export default async function RootLayout({
     <html lang="en" data-theme="light" data-accent="teal" suppressHydrationWarning>
       <head>
         <meta name="theme-color" content="#068173" />
+        <script
+          type="application/ld+json"
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA_JSON }}
+        />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>

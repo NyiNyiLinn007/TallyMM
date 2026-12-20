@@ -4,6 +4,13 @@ import { PrivacyPageClient } from '@/components/marketing/LegalPagesClient';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = {
+  title: 'Privacy Policy',
+  alternates: {
+    canonical: '/privacy',
+  },
+};
+
 export default async function PrivacyPage() {
   const [allPlans, platformConfig] = await Promise.all([
     getAllPlanConfigs(),

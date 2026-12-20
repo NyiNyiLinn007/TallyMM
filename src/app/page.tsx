@@ -11,6 +11,12 @@ import { LandingPage } from '@/components/marketing/LandingPage';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = {
+  alternates: {
+    canonical: '/',
+  },
+};
+
 export default async function RootPage() {
   const [authResult, platformConfig] = await Promise.all([
     getVerifiedPageSession(),

@@ -10,6 +10,9 @@ export const metadata = {
   title: 'User Guide & Manual',
   description:
     'Complete bilingual (English & Myanmar) step-by-step TallyMM POS user manual with screenshots covering POS checkout, Bluetooth thermal printers, barcode scanners, shifts, credit ledger, stocktake, P&L reports, and billing.',
+  alternates: {
+    canonical: '/guide',
+  },
 };
 
 export default async function GuidePage() {

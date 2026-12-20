@@ -9,6 +9,9 @@ export const dynamic = 'force-dynamic';
 export const metadata = {
   title: 'Pricing & Plans',
   description: 'Simple transparent MMK plans for Myanmar retail stores, mini-marts, and pharmacies.',
+  alternates: {
+    canonical: '/pricing',
+  },
 };
 
 export default async function PricingPage() {
