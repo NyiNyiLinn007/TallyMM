@@ -230,14 +230,6 @@ export default function RegisterPage() {
           </div>
         )}
 
-        {googleAuthEnabled && trialOffer.canSelfRegister && (
-          <GoogleSignInButton
-            mode="signup"
-            disabled={submitting}
-            onError={(msg) => setError(msg)}
-          />
-        )}
-
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="form-grid-2" style={{ gap: 'var(--space-sm)' }}>
             <div className="input-group">
@@ -377,6 +369,14 @@ export default function RegisterPage() {
                 : t('Create Free Store', 'အခမဲ့ ဆိုင်အသစ်ဖွင့်မည်')}
           </button>
         </form>
+
+        {googleAuthEnabled && trialOffer.canSelfRegister && (
+          <GoogleSignInButton
+            mode="signup"
+            disabled={submitting}
+            onError={(msg) => setError(msg)}
+          />
+        )}
 
         <p
           style={{

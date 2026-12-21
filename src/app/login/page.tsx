@@ -311,15 +311,6 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* Google Sign-In */}
-        {googleAuthEnabled && (
-          <GoogleSignInButton
-            mode="signin"
-            disabled={isLoading}
-            onError={(msg) => setError(msg)}
-          />
-        )}
-
         {/* Login Form */}
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="input-group">
@@ -330,7 +321,7 @@ export default function LoginPage() {
               id="email"
               type="email"
               className="input"
-              placeholder="owner@tallymm.com"
+              placeholder="owner@tallymm.shop"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
@@ -381,6 +372,15 @@ export default function LoginPage() {
             )}
           </button>
         </form>
+
+        {/* Google Sign-In */}
+        {googleAuthEnabled && (
+          <GoogleSignInButton
+            mode="signin"
+            disabled={isLoading}
+            onError={(msg) => setError(msg)}
+          />
+        )}
 
         {trialOffer.canSelfRegister && (
           <div

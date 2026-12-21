@@ -40,7 +40,22 @@ export function GoogleSignInButton({
       : t('Continue with Google', 'Google ဖြင့် ဝင်ရောက်မည်');
 
   return (
-    <div style={{ marginBottom: 'var(--space-md)' }}>
+    <div style={{ marginTop: 'var(--space-md)' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          marginBottom: 'var(--space-md)',
+          color: 'var(--text-muted)',
+          fontSize: 'var(--text-xs)',
+        }}
+      >
+        <span style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
+        <span>{t('or', 'သို့မဟုတ်')}</span>
+        <span style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
+      </div>
+
       <button
         type="button"
         className="btn btn-secondary btn-lg"
@@ -86,21 +101,6 @@ export function GoogleSignInButton({
             : label}
         </span>
       </button>
-
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          marginTop: 'var(--space-md)',
-          color: 'var(--text-muted)',
-          fontSize: 'var(--text-xs)',
-        }}
-      >
-        <span style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
-        <span>{t('or continue with email', 'သို့မဟုတ် အီးမေးလ်ဖြင့်')}</span>
-        <span style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
-      </div>
     </div>
   );
 }
