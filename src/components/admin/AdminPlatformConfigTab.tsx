@@ -44,6 +44,7 @@ export function AdminPlatformConfigTab({
         mimeType: 'image/png',
         quality: 0.95,
         maxChars: 450_000,
+        disableWebpFallback: true,
       });
       updateField(field, dataUrl);
     } catch {
@@ -316,8 +317,8 @@ export function AdminPlatformConfigTab({
           </h3>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-md)' }}>
             {t(
-              'Hidden from the web /billing page for account security — delivered privately via Telegram @tallymm_bot when customers request billing info.',
-              'အကောင့်လုံခြုံရေးအတွက် ဝဘ်ဆိုက် /billing စာမျက်နှာတွင် မပြသဘဲ ဖောက်သည်များ Telegram @tallymm_bot တွင် ငွေလွှဲအချက်အလက် တောင်းယူမှသာ တိုက်ရိုက်ပေးပို့ပြသပါမည်။'
+              'Hidden from the web /billing page and public Telegram queries — delivered privately via @tallymm_bot only when a signed-in Store Owner clicks "Get QR on Telegram" from /billing.',
+              'အကောင့်လုံခြုံရေးအတွက် ဝဘ်ဆိုက် /billing နှင့် public Telegram မေးမြန်းမှုများတွင် မပြသဘဲ /billing တွင် ဆိုင်ပိုင်ရှင်အကောင့် ဝင်ထားသူက "Telegram တွင် QR ယူမည်" နှိပ်မှသာ @tallymm_bot မှ တိုက်ရိုက်ပေးပို့ပါမည်။'
             )}
           </p>
 

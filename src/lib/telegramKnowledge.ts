@@ -46,6 +46,140 @@ export function extractAdminReplyTargetChatId(text: string | null | undefined): 
   return match?.[1] ?? null;
 }
 
+export type BillingQrProvider = 'KBZPAY' | 'WAVEPAY' | 'ALL';
+
+const BILLING_TOKEN_TTL_DEFAULT_SEC = 30 * 60; // 30 minutes
+const BILLING_TOKEN_PREFIX = 'bill_';
+
+function resolveBillingTokenSecret(): string | null {
+  const secret =
+    process.env.AUTH_SECRET?.trim() ||
+    process.env.NEXTAUTH_SECRET?.trim() ||
+    process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  if (secret && secret.length > 0) return secret;
+  if (process.env.NODE_ENV === 'production') return null;
+  return 'tallymm-dev-billing-token-secret';
+}
+
+function providerToCode(provider: BillingQrProvider): 'k' | 'w' | 'a' {
+  if (provider === 'KBZPAY') return 'k';
+  if (provider === 'WAVEPAY') return 'w';
+  return 'a';
+}
+
+function codeToProvider(code: string): BillingQrProvider | null {
+  if (code === 'k') return 'KBZPAY';
+  if (code === 'w') return 'WAVEPAY';
+  if (code === 'a') return 'ALL';
+  return null;
+}
+
+/**
+ * Create a short-lived HMAC-SHA256 signed Telegram deep-link token (`<= 55` chars,
+ * `[0-9a-z_]` charset) for authenticated Store Owners on `/billing` so private
+ * KBZPay / WavePay phone numbers and QRs are never handed to unauthenticated strangers.
+ */
+export function createTelegramBillingToken(params: {
+  provider: BillingQrProvider;
+  storeId: string;
+  ttlSeconds?: number;
+  nowSec?: number;
+  secret?: string;
+}): string | null {
+  const secret = params.secret ?? resolveBillingTokenSecret();
+  if (!secret || !params.storeId.trim()) return null;
+
+  const nowSec = Math.floor(params.nowSec ?? Date.now() / 1000);
+  const ttl = Math.max(60, Math.min(24 * 3600, Math.floor(params.ttlSeconds ?? BILLING_TOKEN_TTL_DEFAULT_SEC)));
+  const expBase36 = (nowSec + ttl).toString(36);
+  const pCode = providerToCode(params.provider);
+  const storeTag = crypto
+    .createHash('sha256')
+    .update(`store:${params.storeId.trim()}`)
+    .digest('hex')
+    .slice(0, 6);
+
+  const body = `${pCode}_${storeTag}_${expBase36}`;
+  const sig = crypto
+    .createHmac('sha256', secret)
+    .update(`tallymm:tg-bill:v1:${body}`)
+    .digest('hex')
+    .slice(0, 32);
+
+  return `${BILLING_TOKEN_PREFIX}${body}_${sig}`;
+}
+
+export type VerifyTelegramBillingTokenResult =
+  | { valid: true; provider: BillingQrProvider; storeTag: string; expiresAtSec: number }
+  | { valid: false; reason: 'EXPIRED' | 'INVALID' };
+
+/** Timing-safe verification of a signed Telegram billing QR deep-link / callback token. */
+export function verifyTelegramBillingToken(
+  token: string | null | undefined,
+  options?: { nowSec?: number; secret?: string }
+): VerifyTelegramBillingTokenResult {
+  if (!token || typeof token !== 'string') return { valid: false, reason: 'INVALID' };
+  const secret = options?.secret ?? resolveBillingTokenSecret();
+  if (!secret) return { valid: false, reason: 'INVALID' };
+
+  const trimmed = token.trim().toLowerCase();
+  const match = trimmed.match(/^bill_([kwa])_([0-9a-f]{6})_([0-9a-z]{4,10})_([0-9a-f]{32})$/);
+  if (!match) return { valid: false, reason: 'INVALID' };
+
+  const [, pCode, storeTag, expBase36, providedSig] = match;
+  const provider = codeToProvider(pCode);
+  if (!provider) return { valid: false, reason: 'INVALID' };
+
+  const body = `${pCode}_${storeTag}_${expBase36}`;
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(`tallymm:tg-bill:v1:${body}`)
+    .digest('hex')
+    .slice(0, 32);
+
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { valid: false, reason: 'INVALID' };
+  }
+
+  const expiresAtSec = Number.parseInt(expBase36, 36);
+  const nowSec = Math.floor(options?.nowSec ?? Date.now() / 1000);
+  if (!Number.isFinite(expiresAtSec) || expiresAtSec < nowSec) {
+    return { valid: false, reason: 'EXPIRED' };
+  }
+
+  return { valid: true, provider, storeTag, expiresAtSec };
+}
+
+/**
+ * Re-sign a short-lived sibling provider callback token from an already verified storeTag
+ * so a verified Store Owner can switch between KBZPay and WavePay inside Telegram.
+ */
+export function createTelegramBillingSwitchToken(params: {
+  provider: 'KBZPAY' | 'WAVEPAY';
+  storeTag: string;
+  ttlSeconds?: number;
+  nowSec?: number;
+  secret?: string;
+}): string | null {
+  const secret = params.secret ?? resolveBillingTokenSecret();
+  if (!secret || !/^[0-9a-f]{6}$/.test(params.storeTag)) return null;
+
+  const nowSec = Math.floor(params.nowSec ?? Date.now() / 1000);
+  const ttl = Math.max(60, Math.min(3600, Math.floor(params.ttlSeconds ?? BILLING_TOKEN_TTL_DEFAULT_SEC)));
+  const expBase36 = (nowSec + ttl).toString(36);
+  const pCode = providerToCode(params.provider);
+  const body = `${pCode}_${params.storeTag}_${expBase36}`;
+  const sig = crypto
+    .createHmac('sha256', secret)
+    .update(`tallymm:tg-bill:v1:${body}`)
+    .digest('hex')
+    .slice(0, 32);
+
+  return `${BILLING_TOKEN_PREFIX}${body}_${sig}`;
+}
+
 export interface ParsedImageDataUrl {
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
   extension: 'png' | 'jpg' | 'webp';
@@ -79,13 +213,27 @@ export function parseImageDataUrl(dataUrl: string | null | undefined): ParsedIma
 /**
  * Detect whether a Telegram chat message is asking for TallyMM subscription
  * billing/payment account info or KBZPay/WavePay QR codes (without hijacking
- * POS checkout or printer setup questions).
+ * POS checkout, hardware, feature comparison, or post-payment slip support questions).
  */
 export function isBillingInfoRequest(text: string | null | undefined): boolean {
   if (!text) return false;
   const trimmed = text.trim();
   if (!trimmed || trimmed.length > 260) return false;
   const lower = trimmed.toLowerCase();
+
+  // Do not hijack post-payment troubleshooting, slip status, refund, or wrong-transfer questions
+  const isPostPaymentIssue =
+    /(ပြီးပြီ|မပွင့်|မပွင့်|မရသေး|မရောက်|မှား|ပြန်အမ်း|reject|pending|approve|refund|cancel|duplicate|already\s+paid|still\s+pending|not\s+activated|wrong\s+amount|slip\s*တင်ပြီး|စလစ်\s*တင်ပြီး)/.test(
+      lower
+    );
+  if (isPostPaymentIssue) return false;
+
+  // Do not hijack pre-sale feature comparison or data-safety questions ("Pro plan ဝယ်ရင် ဘာတွေပါလဲ?")
+  const isFeatureComparisonQuestion =
+    /(ဘာတွေပါ|ဘာကွာ|data\s*ပျောက်|what.*included|features?\s*(list|compare)|difference\s+between)/.test(
+      lower
+    ) && !/(qr|နံပါတ်|ဖုန်း|အကောင့်|အကောင့်|လွှဲ|account\s*number|bill\s*info)/.test(lower);
+  if (isFeatureComparisonQuestion) return false;
 
   // Do not hijack POS checkout / customer display / hardware questions
   const isPosUsageQuestion =
@@ -117,19 +265,19 @@ export function isBillingInfoRequest(text: string | null | undefined): boolean {
     return true;
   }
 
-  // Explicit Myanmar / bilingual billing / payment / QR queries
+  // Explicit Myanmar / bilingual billing / payment / QR queries (including "ငွေသွင်း" & "Wave နံပါတ်")
   if (
-    /(ငွေလွှဲ|ဘယ်ကိုလွှဲ|ဘယ်နံပါတ်|လွှဲရမယ့်|လွှဲရမည့်|လွှဲမယ့်|လွှဲမည့်|အကောင့်ပေး|အကောင့်ပေး|အကောင့်ပြ|အကောင့်ပြ|အကောင့်နံပါတ်|အကောင့်နံပါတ်|ငွေပေးချေ.*(အကောင့်|အကောင့်|နံပါတ်|qr)|qr\s*(ပေး|ပြ|ပို့|လို|ယူ|တောင်း)|bill\s*(ပေး|ပြ|ပို့|တောင်း)|plan\s*ဝယ်|pro\s*ဝယ်|သက်တမ်းတိုး.*(လွှဲ|နံပါတ်|အကောင့်|အကောင့်|qr|ဘယ်လို))/i.test(
+    /(ငွေလွှဲ|ငွေသွင်း|ဘယ်ကိုလွှဲ|ဘယ်မှာငွေချေ|ငွေချေချင်|ဘယ်နံပါတ်|လွှဲရမယ့်|လွှဲရမည့်|လွှဲမယ့်|လွှဲမည့်|အကောင့်ပေး|အကောင့်ပေး|အကောင့်ပြ|အကောင့်ပြ|အကောင့်နံပါတ်|အကောင့်နံပါတ်|ငွေပေးချေ.*(အကောင့်|အကောင့်|နံပါတ်|qr)|qr\s*(ပေး|ပြ|ပို့|လို|ယူ|တောင်း)|bill\s*(ပေး|ပြ|ပို့|တောင်း)|plan\s*ဝယ်|pro\s*ဝယ်|သက်တမ်းတိုး.*(လွှဲ|သွင်း|နံပါတ်|အကောင့်|အကောင့်|qr|ဘယ်လို))/i.test(
       lower
     )
   ) {
     return true;
   }
 
-  // KBZPay / WavePay mention paired with question or request words
+  // KBZPay / WavePay / Wave / KPay mention paired with payment/account/QR request words
   if (
-    /(kbz\s*pay|k\s*pay|wave\s*pay|wavepay)/i.test(lower) &&
-    /(qr|phone|number|account|info|pay|transfer|send|show|ပေး|ပြ|ပို့|နံပါတ်|ဖုန်း|အကောင့်|အကောင့်|လွှဲ|ဝယ်|ဘယ်|လား|မလဲ)/i.test(
+    /(kbz\s*pay|k\s*pay|wave\s*pay|wavepay|\bwave\b)/i.test(lower) &&
+    /(qr|phone|number|account|info|pay|transfer|send|show|ပေး|ပြ|ပို့|နံပါတ်|ဖုန်း|အကောင့်|အကောင့်|လွှဲ|သွင်း|ဝယ်|ဘယ်|လား|မလဲ)/i.test(
       lower
     )
   ) {
@@ -139,25 +287,74 @@ export function isBillingInfoRequest(text: string | null | undefined): boolean {
   return false;
 }
 
+export function buildBillingGateTelegramMessage(
+  reason: 'UNAUTHENTICATED' | 'EXPIRED',
+  platform: PlatformConfigDTO
+): string {
+  const emailLine = platform.supportEmail
+    ? `📧 Telegram မသုံးလိုပါက <code>${escapeTelegramHtml(platform.supportEmail)}</code> သို့လည်း ဆက်သွယ်နိုင်ပါသည်။`
+    : '';
+
+  if (reason === 'EXPIRED') {
+    return [
+      `<b>⏳ ငွေလွှဲ QR ရယူရန် လင့်ခ် သက်တမ်းကုန်သွားပါပြီ</b>`,
+      ``,
+      `အကောင့်လုံခြုံရေးအတွက် QR ရယူသည့် လင့်ခ်သည် မိနစ် ၃၀ သာ သက်တမ်းရှိပါသည်။`,
+      ``,
+      `1️⃣ ${SITE_URL}/billing စာမျက်နှာကို ပြန်ဖွင့် (Refresh) လုပ်ပါ`,
+      `2️⃣ KBZPay သို့မဟုတ် WavePay ရွေးပြီး <b>"Telegram တွင် QR ယူမည်"</b> ကို ထပ်နှိပ်လိုက်ပါ`,
+      ...(emailLine ? ['', emailLine] : []),
+    ].join('\n');
+  }
+
+  return [
+    `<b>🔒 TallyMM ငွေလွှဲအကောင့်နှင့် QR ရယူနည်း</b>`,
+    ``,
+    `ငွေပေးချေမှုအကောင့် လုံခြုံရေးအတွက် <b>KBZPay / WavePay</b> ဖုန်းနံပါတ်နှင့် QR ပုံများကို <b>TallyMM ဆိုင်အကောင့် ဝင်ထားသူများအတွက်သာ</b> တိုက်ရိုက်ပေးပို့ပါသည်။`,
+    ``,
+    `1️⃣ ${SITE_URL}/billing တွင် သင့်ဆိုင်အကောင့်ဖြင့် ဝင်ပါ (Google ဖြင့် ၁ ချက်တည်း ဝင်နိုင်ပါသည်)`,
+    `2️⃣ Plan / Add-On နှင့် <b>KBZPay</b> သို့မဟုတ် <b>WavePay</b> ကို ရွေးပါ`,
+    `3️⃣ <b>"Telegram တွင် QR ယူမည်"</b> ခလုတ်ကို နှိပ်လိုက်ပါ — ဤ Bot မှ အကောင့်နံပါတ်နှင့် QR ပုံကို ချက်ချင်းပို့ပေးပါမည်`,
+    ``,
+    `🏷️ Prepaid Voucher ကုဒ် (<code>TALLY-PRO-XXXX-XXXX</code>) ရှိပါက /billing တွင် ချက်ချင်းထည့်သုံးနိုင်ပါသည်။`,
+    ...(emailLine ? [emailLine] : []),
+  ].join('\n');
+}
+
 export function buildBillingInfoTelegramMessage(
   plans: PlanConfigDTO[],
-  platform: PlatformConfigDTO
+  platform: PlatformConfigDTO,
+  provider: BillingQrProvider = 'ALL'
 ): string {
   const paidPlans = plans
     .filter((p) => p.isPublic && p.isActive && p.code !== 'FREE')
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
+  const showKbz =
+    (provider === 'ALL' || provider === 'KBZPAY') &&
+    Boolean(platform.kbzPayName || platform.kbzPayPhone || platform.kbzPayQrImage);
+  const showWave =
+    (provider === 'ALL' || provider === 'WAVEPAY') &&
+    Boolean(platform.wavePayName || platform.wavePayPhone || platform.wavePayQrImage);
+  const willSendQrPhoto =
+    ((provider === 'ALL' || provider === 'KBZPAY') && Boolean(platform.kbzPayQrImage)) ||
+    ((provider === 'ALL' || provider === 'WAVEPAY') && Boolean(platform.wavePayQrImage));
+
+  const providerTitle =
+    provider === 'KBZPAY'
+      ? 'KBZPay'
+      : provider === 'WAVEPAY'
+        ? 'WavePay'
+        : 'KBZPay / WavePay';
+
   const lines: string[] = [
-    `<b>💳 TallyMM ငွေပေးချေမှု အချက်အလက် (Billing Info)</b>`,
+    `<b>💳 TallyMM ငွေပေးချေမှု အချက်အလက် (${providerTitle})</b>`,
     ``,
-    `Plan အဆင့်မြှင့်ရန် / သက်တမ်းတိုးရန် အောက်ပါ <b>KBZPay / WavePay</b> အကောင့်များသို့ ငွေလွှဲနိုင်ပါသည်။`,
+    `Plan အဆင့်မြှင့်ရန် / သက်တမ်းတိုးရန် အောက်ပါအကောင့်သို့ ငွေလွှဲနိုင်ပါသည်။`,
     ``,
   ];
 
-  const hasKbz = Boolean(platform.kbzPayName || platform.kbzPayPhone || platform.kbzPayQrImage);
-  const hasWave = Boolean(platform.wavePayName || platform.wavePayPhone || platform.wavePayQrImage);
-
-  if (hasKbz) {
+  if (showKbz) {
     lines.push(`<b>💙 KBZPay</b>`);
     if (platform.kbzPayName) {
       lines.push(`• အကောင့်အမည်: <b>${escapeTelegramHtml(platform.kbzPayName)}</b>`);
@@ -168,7 +365,7 @@ export function buildBillingInfoTelegramMessage(
     lines.push(``);
   }
 
-  if (hasWave) {
+  if (showWave) {
     lines.push(`<b>💛 WavePay</b>`);
     if (platform.wavePayName) {
       lines.push(`• အကောင့်အမည်: <b>${escapeTelegramHtml(platform.wavePayName)}</b>`);
@@ -179,7 +376,7 @@ export function buildBillingInfoTelegramMessage(
     lines.push(``);
   }
 
-  if (!hasKbz && !hasWave) {
+  if (!showKbz && !showWave) {
     lines.push(
       `⚠️ ငွေလွှဲအကောင့်အချက်အလက် မထည့်သွင်းရသေးပါ။ <code>/support</code> ဖြင့် Admin ထံ ဆက်သွယ်မေးမြန်းပါ။`,
       ``
@@ -205,12 +402,14 @@ export function buildBillingInfoTelegramMessage(
 
   lines.push(
     `<b>📝 ငွေလွှဲပြီးနောက် လုပ်ဆောင်ရန်:</b>`,
-    `1️⃣ ${SITE_URL}/billing သို့ဝင်ပြီး Plan / Add-On နှင့် KBZPay သို့ WavePay ကို ရွေးပါ`,
+    `1️⃣ ${SITE_URL}/billing သို့ပြန်သွားပြီး Plan / Add-On နှင့် ${providerTitle} ကို ရွေးပါ`,
     `2️⃣ ငွေလွှဲနံပါတ် (နောက်ဆုံး ၆–၁၂ လုံး) နှင့် ငွေလွှဲ Slip ပုံကို တင်သွင်းပါ`,
-    `3️⃣ Admin မှ စစ်ဆေးအတည်ပြုပြီးသည်နှင့် Plan ချက်ချင်းပွင့်ပြီး Invoice ထုတ်ယူနိုင်ပါမည်`,
-    ``,
-    `<i>⬇️ အောက်တွင် Scan ဖတ်နိုင်သော QR ပုံများ ပေးပို့ပေးထားပါသည်။</i>`
+    `3️⃣ Admin မှ စစ်ဆေးအတည်ပြုပြီးသည်နှင့် Plan ချက်ချင်းပွင့်ပြီး Invoice ထုတ်ယူနိုင်ပါမည်`
   );
+
+  if (willSendQrPhoto) {
+    lines.push(``, `<i>⬇️ အောက်တွင် Scan ဖတ်နိုင်သော ${providerTitle} QR ပုံ ပေးပို့ပေးထားပါသည်။</i>`);
+  }
 
   return lines.join('\n');
 }
@@ -419,7 +618,7 @@ STRICT RULES:
 1. Reply in the SAME language the user used (natural, polite Myanmar if they write in Burmese or Zawgyi/Myanmar-English mix; clear English if they write in English).
 2. Be concise, friendly, and directly actionable (use short numbered steps or bullets, plain text — avoid Markdown tables and avoid raw HTML tags).
 3. ONLY state facts from the LIVE PRICING and KNOWLEDGE BASE below. NEVER invent features, discounts, or phone numbers.
-4. NEVER invent or guess personal phone numbers. For subscription payment account / QR details, instruct the user to send "/billing" or tap "💳 ငွေလွှဲအကောင့်နှင့် QR" right here in Telegram so the bot sends TallyMM's official KBZPay/WavePay account and QR codes. For direct human support, tell the user to send "/support <their message & store email>" or email ${platform.supportEmail || 'support@tallymm.shop'}.
+4. NEVER invent, guess, or disclose any personal phone number. For subscription payment account / QR details, instruct the user to log in at https://tallymm.shop/billing, pick KBZPay or WavePay, and click "Get QR on Telegram" so this bot verifies their store session and sends the official QR privately. For direct human support, tell the user to send "/support <their message & store email>" or email ${platform.supportEmail || 'support@tallymm.shop'}.
 5. Include the most relevant official link when helpful (e.g. https://tallymm.shop/guide#hardware, https://tallymm.shop/pricing, https://tallymm.shop/register).
 
 LIVE PLANS & ADD-ON PRICING (MMK):
@@ -429,7 +628,7 @@ ${publicPlans}
   * Extra Products (+${platform.extraProductPackSize} products): ${formatMmk(platform.extraProductMonthlyMmk)}/month or ${formatMmk(platform.extraProductYearlyMmk)}/year
   * Extra User (+1 user): ${formatMmk(platform.extraUserMonthlyMmk)}/month or ${formatMmk(platform.extraUserYearlyMmk)}/year
   * Extra Branch (+1 store branch): ${formatMmk(platform.extraBranchMonthlyMmk)}/month or ${formatMmk(platform.extraBranchYearlyMmk)}/year
-- Payment methods for subscription: KBZPay or WavePay (users request the official account number & QR privately via /billing in @tallymm_bot, then upload slip + transaction ref on /billing), or instant Prepaid Voucher (TALLY-PRO-XXXX-XXXX). Bank Transfer is not offered for subscription payments.
+- Payment methods for subscription: KBZPay or WavePay (signed-in Store Owners click "Get QR on Telegram" on https://tallymm.shop/billing to receive the official account number & QR privately via @tallymm_bot, then upload slip + transaction ref on /billing), or instant Prepaid Voucher (TALLY-PRO-XXXX-XXXX). Bank Transfer is not offered for subscription payments.
 
 KEY FEATURE FACTS:
 - Direct Web Bluetooth Thermal Printing (58mm & 80mm, full Myanmar Unicode Canvas rasterizer + logo, Auto-Cut, RJ11 Cash Drawer kick, Safe Mode 20B) works on Android/Windows/macOS Chrome & Edge for BLE 4.0+ printers. Cashiers and Managers can open Bluetooth Printer settings directly from the POS toolbar Bluetooth icon; Store Owners can also configure it in /settings. Classic Bluetooth 2.0 printers use Android RawBT + standard Print. iOS Safari requires AirPrint printers.

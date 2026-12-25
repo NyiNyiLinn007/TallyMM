@@ -14,16 +14,20 @@ import { getAllPlanConfigs, getPlatformConfig } from '@/lib/planCache';
 import { resolveEffectiveTrialOffer } from '@/lib/planHelpers';
 import { consumeRateLimit } from '@/lib/rateLimit';
 import {
+  buildBillingGateTelegramMessage,
   buildBillingInfoTelegramMessage,
   buildLivePricingTelegramMessage,
   buildMenuTopicMessage,
   buildTelegramSystemPrompt,
   buildWelcomeTelegramMessage,
+  createTelegramBillingSwitchToken,
   escapeTelegramHtml,
   extractAdminReplyTargetChatId,
   isBillingInfoRequest,
   parseImageDataUrl,
   sanitizeTelegramRelayText,
+  verifyTelegramBillingToken,
+  type BillingQrProvider,
 } from '@/lib/telegramKnowledge';
 
 const TELEGRAM_API_BASE = 'https://api.telegram.org';
@@ -109,9 +113,9 @@ const PRICING_FOOTER_KEYBOARD: InlineButton[][] = [
   ],
 ];
 
-const BILLING_INFO_KEYBOARD: InlineButton[][] = [
+const BILLING_GATE_KEYBOARD: InlineButton[][] = [
   [
-    { text: '🌐 /billing တွင် Slip တင်မည်', url: 'https://tallymm.shop/billing' },
+    { text: '🌐 tallymm.shop/billing ဖွင့်ရန်', url: 'https://tallymm.shop/billing' },
   ],
   [
     { text: '💰 ဈေးနှုန်းများ', callback_data: 'menu:pricing' },
@@ -119,6 +123,37 @@ const BILLING_INFO_KEYBOARD: InlineButton[][] = [
     { text: '📋 မီနူး', callback_data: 'menu:home' },
   ],
 ];
+
+function buildVerifiedBillingKeyboard(
+  provider: BillingQrProvider,
+  storeTag: string,
+  platform: Awaited<ReturnType<typeof getPlatformConfig>>
+): InlineButton[][] {
+  const rows: InlineButton[][] = [
+    [{ text: '🌐 /billing တွင် Slip တင်မည်', url: 'https://tallymm.shop/billing' }],
+  ];
+
+  // Offer 1-tap switch to the sibling provider using a fresh signed callback token (`<= 56` bytes)
+  if (provider === 'KBZPAY' && (platform.wavePayName || platform.wavePayPhone || platform.wavePayQrImage)) {
+    const waveToken = createTelegramBillingSwitchToken({ provider: 'WAVEPAY', storeTag });
+    if (waveToken) {
+      rows.push([{ text: '💛 WavePay အကောင့်နှင့် QR ကြည့်မည်', callback_data: `bq:${waveToken}` }]);
+    }
+  } else if (provider === 'WAVEPAY' && (platform.kbzPayName || platform.kbzPayPhone || platform.kbzPayQrImage)) {
+    const kbzToken = createTelegramBillingSwitchToken({ provider: 'KBZPAY', storeTag });
+    if (kbzToken) {
+      rows.push([{ text: '💙 KBZPay အကောင့်နှင့် QR ကြည့်မည်', callback_data: `bq:${kbzToken}` }]);
+    }
+  }
+
+  rows.push([
+    { text: '💰 ဈေးနှုန်းများ', callback_data: 'menu:pricing' },
+    { text: '👨‍💻 Admin ဆက်သွယ်ရန်', callback_data: 'menu:contact' },
+    { text: '📋 မီနူး', callback_data: 'menu:home' },
+  ]);
+
+  return rows;
+}
 
 const COMPACT_FOOTER_KEYBOARD: InlineButton[][] = [
   [
@@ -257,14 +292,31 @@ async function sendTelegramPhotoFromDataUrl(
   }
 }
 
-async function sendBillingInfoWithQr(
+async function sendBillingGateMessage(
   chatId: number,
-  plans: Awaited<ReturnType<typeof getAllPlanConfigs>>,
-  platform: Awaited<ReturnType<typeof getPlatformConfig>>
+  reason: 'UNAUTHENTICATED' | 'EXPIRED'
 ): Promise<void> {
+  const platform = await getPlatformConfig();
+  await sendTelegramHtmlMessage(
+    chatId,
+    buildBillingGateTelegramMessage(reason, platform),
+    BILLING_GATE_KEYBOARD,
+    5000
+  );
+}
+
+async function sendVerifiedBillingInfoWithQr(params: {
+  chatId: number;
+  from?: TelegramUser;
+  provider: BillingQrProvider;
+  storeTag: string;
+}): Promise<void> {
+  const { chatId, from, provider, storeTag } = params;
+
+  // Fail-closed per-chat rate limit (5 requests per 10 minutes) protecting bot photo upload quota
   try {
     const rate = await consumeRateLimit(`tg:bill:${chatId}`, {
-      limit: 10,
+      limit: 5,
       windowMs: 10 * 60_000,
     });
     if (!rate.allowed) {
@@ -275,33 +327,73 @@ async function sendBillingInfoWithQr(
       );
       return;
     }
-  } catch {
-    // Allow delivery if rate-limit store hiccups transiently
+  } catch (err) {
+    console.error('[Telegram] Billing QR rate limit failed (fail-closed):', err);
+    await sendTelegramHtmlMessage(
+      chatId,
+      `⚠️ ခဏအကြာ ထပ်မံကြိုးစားပေးပါ သို့မဟုတ် /support ဖြင့် Admin ထံ ဆက်သွယ်ပေးပါ။`,
+      COMPACT_FOOTER_KEYBOARD
+    );
+    return;
   }
 
+  // Always bypass 60s in-memory cache for payment accounts/QR so Admin changes apply with 0s staleness
+  const [plans, platform] = await Promise.all([
+    getAllPlanConfigs({ bypassCache: true }),
+    getPlatformConfig({ bypassCache: true }),
+  ]);
+
+  const keyboard = buildVerifiedBillingKeyboard(provider, storeTag, platform);
   await sendTelegramHtmlMessage(
     chatId,
-    buildBillingInfoTelegramMessage(plans, platform),
-    BILLING_INFO_KEYBOARD,
+    buildBillingInfoTelegramMessage(plans, platform, provider),
+    keyboard,
     6000
   );
 
-  if (platform.kbzPayQrImage) {
+  const sendKbz = (provider === 'ALL' || provider === 'KBZPAY') && Boolean(platform.kbzPayQrImage);
+  const sendWave = (provider === 'ALL' || provider === 'WAVEPAY') && Boolean(platform.wavePayQrImage);
+
+  let anyQrFailed = false;
+  if (sendKbz) {
     const kbzCaption = [
       `📲 <b>KBZPay QR — TallyMM</b>`,
       ...(platform.kbzPayName ? [`👤 ${escapeTelegramHtml(platform.kbzPayName)}`] : []),
       ...(platform.kbzPayPhone ? [`📞 <code>${escapeTelegramHtml(platform.kbzPayPhone)}</code>`] : []),
     ].join('\n');
-    await sendTelegramPhotoFromDataUrl(chatId, platform.kbzPayQrImage, kbzCaption, 'tallymm-kbzpay-qr');
+    const ok = await sendTelegramPhotoFromDataUrl(chatId, platform.kbzPayQrImage, kbzCaption, 'tallymm-kbzpay-qr');
+    if (!ok) anyQrFailed = true;
   }
 
-  if (platform.wavePayQrImage) {
+  if (sendWave) {
     const waveCaption = [
       `📲 <b>WavePay QR — TallyMM</b>`,
       ...(platform.wavePayName ? [`👤 ${escapeTelegramHtml(platform.wavePayName)}`] : []),
       ...(platform.wavePayPhone ? [`📞 <code>${escapeTelegramHtml(platform.wavePayPhone)}</code>`] : []),
     ].join('\n');
-    await sendTelegramPhotoFromDataUrl(chatId, platform.wavePayQrImage, waveCaption, 'tallymm-wavepay-qr');
+    const ok = await sendTelegramPhotoFromDataUrl(chatId, platform.wavePayQrImage, waveCaption, 'tallymm-wavepay-qr');
+    if (!ok) anyQrFailed = true;
+  }
+
+  if (anyQrFailed) {
+    await sendTelegramHtmlMessage(
+      chatId,
+      `⚠️ QR ပုံ ပေးပို့မှု ယာယီနှောင့်နှေးနေပါသည်။ အထက်ပါ ဖုန်းနံပါတ်ဖြင့် တိုက်ရိုက်ငွေလွှဲနိုင်ပြီး လိုအပ်ပါက <code>/support</code> ဖြင့် ဆက်သွယ်နိုင်ပါသည်။`,
+      COMPACT_FOOTER_KEYBOARD
+    );
+  }
+
+  // Non-blocking Admin audit alert (skip if Admin is testing with own chat)
+  const adminChatId = getAdminChatId();
+  if (adminChatId && String(chatId) !== adminChatId) {
+    const sender = escapeTelegramHtml(formatSenderDisplay(from));
+    notifyAdminTelegram(
+      [
+        `💳 <b>Billing QR Requested (Verified Store)</b>`,
+        `👤 ${sender} (<code>${chatId}</code>)`,
+        `🏦 Provider: <b>${provider}</b> • StoreTag: <code>${storeTag}</code>`,
+      ].join('\n')
+    );
   }
 }
 
@@ -506,6 +598,23 @@ async function handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> 
     return;
   }
 
+  // Signed callback token allowing verified Store Owners to switch KBZPay <-> WavePay QR
+  if (query.data.startsWith('bq:')) {
+    const token = query.data.slice(3);
+    const verified = verifyTelegramBillingToken(token);
+    if (!verified.valid) {
+      await sendBillingGateMessage(chatId, verified.reason === 'EXPIRED' ? 'EXPIRED' : 'UNAUTHENTICATED');
+      return;
+    }
+    await sendVerifiedBillingInfoWithQr({
+      chatId,
+      from: query.from,
+      provider: verified.provider,
+      storeTag: verified.storeTag,
+    });
+    return;
+  }
+
   const [plans, platform] = await Promise.all([
     getAllPlanConfigs(),
     getPlatformConfig(),
@@ -528,7 +637,7 @@ async function handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> 
       );
       return;
     case 'menu:billing':
-      await sendBillingInfoWithQr(chatId, plans, platform);
+      await sendBillingGateMessage(chatId, 'UNAUTHENTICATED');
       return;
     case 'menu:quickstart':
       await sendTelegramHtmlMessage(
@@ -624,11 +733,10 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
     }
   }
 
-  // 2. Utility & menu commands
-  const lower = rawText.toLowerCase();
-  const parts = lower.split(/\s+/);
-  const command = parts[0].replace(/@tallymm_bot$/i, '');
-  const commandArg = (parts[1] || '').trim();
+  // 2. Utility & menu commands (preserve exact case of commandArg for cryptographic tokens)
+  const rawParts = rawText.split(/\s+/);
+  const command = rawParts[0].toLowerCase().replace(/@tallymm_bot$/i, '');
+  const commandArg = (rawParts[1] || '').trim();
 
   if (command === '/myid') {
     await sendTelegramHtmlMessage(
@@ -638,7 +746,23 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
     return;
   }
 
-  // Deep link from https://tallymm.shop/billing (`t.me/tallymm_bot?start=billing`) or direct commands
+  // Signed deep link from authenticated https://tallymm.shop/billing (`t.me/tallymm_bot?start=bill_...`)
+  if (command === '/start' && commandArg.toLowerCase().startsWith('bill_')) {
+    const verified = verifyTelegramBillingToken(commandArg);
+    if (!verified.valid) {
+      await sendBillingGateMessage(chatId, verified.reason === 'EXPIRED' ? 'EXPIRED' : 'UNAUTHENTICATED');
+      return;
+    }
+    await sendVerifiedBillingInfoWithQr({
+      chatId,
+      from: msg.from,
+      provider: verified.provider,
+      storeTag: verified.storeTag,
+    });
+    return;
+  }
+
+  // Unverified direct billing commands or legacy unsigned deep links -> show gated /billing instructions
   if (
     (command === '/start' && /^(billing|pay|qr|bill)$/i.test(commandArg)) ||
     command === '/billing' ||
@@ -646,11 +770,7 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
     command === '/pay' ||
     command === '/qr'
   ) {
-    const [plans, platform] = await Promise.all([
-      getAllPlanConfigs(),
-      getPlatformConfig(),
-    ]);
-    await sendBillingInfoWithQr(chatId, plans, platform);
+    await sendBillingGateMessage(chatId, 'UNAUTHENTICATED');
     return;
   }
 
@@ -707,13 +827,9 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
     return;
   }
 
-  // 2.5. Direct billing/payment QR request in natural English or Myanmar (instant DB response + QR photos)
+  // 2.5. Direct billing/payment QR request in natural English or Myanmar -> gated instructions (never leak phone/QR publicly)
   if (isBillingInfoRequest(rawText)) {
-    const [plans, platform] = await Promise.all([
-      getAllPlanConfigs(),
-      getPlatformConfig(),
-    ]);
-    await sendBillingInfoWithQr(chatId, plans, platform);
+    await sendBillingGateMessage(chatId, 'UNAUTHENTICATED');
     return;
   }
 

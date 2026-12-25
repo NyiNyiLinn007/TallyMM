@@ -87,12 +87,16 @@ import {
 } from '@/lib/guideData';
 import { normalizeTelegramContact } from '@/lib/telegramHelper';
 import {
+  buildBillingGateTelegramMessage,
   buildBillingInfoTelegramMessage,
+  createTelegramBillingSwitchToken,
+  createTelegramBillingToken,
   escapeTelegramHtml,
   extractAdminReplyTargetChatId,
   isBillingInfoRequest,
   parseImageDataUrl,
   sanitizeTelegramRelayText,
+  verifyTelegramBillingToken,
   verifyTelegramWebhookSecret,
 } from '@/lib/telegramKnowledge';
 import {
@@ -2485,16 +2489,79 @@ describe('Audit v2 Critical & High Regressions', () => {
       true
     );
 
-    // Billing info request detector matches billing/QR queries and avoids POS checkout/hardware false positives
+    // Billing info request detector: matches payment/QR queries, rejects POS/hardware/feature/post-payment support questions
     assert.equal(isBillingInfoRequest('bill info'), true);
     assert.equal(isBillingInfoRequest('billing info ပေးပါ'), true);
     assert.equal(isBillingInfoRequest('QR ပေးပါ'), true);
     assert.equal(isBillingInfoRequest('plan ဝယ်ချင်တယ် ဘယ်ကိုလွှဲရမလဲ'), true);
     assert.equal(isBillingInfoRequest('KBZPay ဖုန်းနံပါတ်ပေးပါ'), true);
+    assert.equal(isBillingInfoRequest('Wave နံပါတ်ပေးပါ'), true);
+    assert.equal(isBillingInfoRequest('ငွေသွင်းချင်လို့ ဘယ်ကိုလွှဲရမလဲ'), true);
     assert.equal(isBillingInfoRequest('how to pay for pro plan'), true);
+    // Reject POS usage & hardware questions
     assert.equal(isBillingInfoRequest('POS မှာ ဖောက်သည် KBZPay QR ဘယ်လိုပြမလဲ'), false);
     assert.equal(isBillingInfoRequest('Bluetooth printer ဘယ်လိုချိတ်မလဲ'), false);
+    // Reject post-payment slip/refund/activation support questions (must go to AI/Support, not canned QR)
+    assert.equal(isBillingInfoRequest('ငွေလွှဲပြီးပြီ မပွင့်သေးဘူး'), false);
+    assert.equal(isBillingInfoRequest('KBZPay မှားလွှဲမိလို့ ပြန်အမ်းပေးပါ'), false);
+    assert.equal(isBillingInfoRequest('WavePay slip reject ဖြစ်နေတယ်'), false);
+    assert.equal(isBillingInfoRequest('I already paid for pro plan, still pending'), false);
+    // Reject pre-sale feature comparison questions
+    assert.equal(isBillingInfoRequest('Pro plan ဝယ်ရင် ဘာတွေပါလဲ?'), false);
     assert.equal(isBillingInfoRequest(''), false);
+
+    // HMAC-signed Telegram billing QR deep-link & switch tokens (<= 64 bytes, timing-safe, expiry-enforced)
+    const testSecret = 'unit-test-billing-hmac-secret';
+    const fixedNow = 1_800_000_000;
+    const kbzTok = createTelegramBillingToken({
+      provider: 'KBZPAY',
+      storeId: 'store_demo_001',
+      ttlSeconds: 1800,
+      nowSec: fixedNow,
+      secret: testSecret,
+    });
+    assert.ok(kbzTok);
+    assert.ok(kbzTok.length <= 64, `token too long for Telegram start param: ${kbzTok.length}`);
+    assert.ok((`bq:${kbzTok}`).length <= 64, `callback_data exceeds Telegram 64-byte cap`);
+    assert.ok(/^[0-9a-z_]+$/.test(kbzTok));
+
+    const okVerify = verifyTelegramBillingToken(kbzTok, { nowSec: fixedNow + 100, secret: testSecret });
+    assert.equal(okVerify.valid, true);
+    if (okVerify.valid) {
+      assert.equal(okVerify.provider, 'KBZPAY');
+      // Sibling switch token derived from verified storeTag works for WavePay
+      const waveSwitch = createTelegramBillingSwitchToken({
+        provider: 'WAVEPAY',
+        storeTag: okVerify.storeTag,
+        ttlSeconds: 1800,
+        nowSec: fixedNow + 100,
+        secret: testSecret,
+      });
+      assert.ok(waveSwitch);
+      const swVerify = verifyTelegramBillingToken(waveSwitch, { nowSec: fixedNow + 200, secret: testSecret });
+      assert.equal(swVerify.valid, true);
+      if (swVerify.valid) {
+        assert.equal(swVerify.provider, 'WAVEPAY');
+        assert.equal(swVerify.storeTag, okVerify.storeTag);
+      }
+    }
+
+    // Expired token -> EXPIRED; tampered/forged/wrong-secret token -> INVALID
+    const expVerify = verifyTelegramBillingToken(kbzTok, { nowSec: fixedNow + 1801, secret: testSecret });
+    assert.deepEqual(expVerify, { valid: false, reason: 'EXPIRED' });
+    const tampered = `${kbzTok.slice(0, -1)}${kbzTok.endsWith('a') ? 'b' : 'a'}`;
+    assert.deepEqual(
+      verifyTelegramBillingToken(tampered, { nowSec: fixedNow + 10, secret: testSecret }),
+      { valid: false, reason: 'INVALID' }
+    );
+    assert.deepEqual(
+      verifyTelegramBillingToken(kbzTok, { nowSec: fixedNow + 10, secret: 'wrong-secret' }),
+      { valid: false, reason: 'INVALID' }
+    );
+    assert.deepEqual(
+      verifyTelegramBillingToken('billing', { nowSec: fixedNow, secret: testSecret }),
+      { valid: false, reason: 'INVALID' }
+    );
 
     // Safe image data URL parser accepts PNG/JPEG/WebP and rejects SVG/arbitrary strings
     const parsedPng = parseImageDataUrl(validSlip);
@@ -2505,8 +2572,8 @@ describe('Audit v2 Critical & High Regressions', () => {
     assert.equal(parseImageDataUrl('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='), null);
     assert.equal(parseImageDataUrl('https://example.com/qr.png'), null);
 
-    // Telegram billing info message formats live DB account names and phone cleanly
-    const msg = buildBillingInfoTelegramMessage([], {
+    // Telegram billing info message formats provider-scoped account details cleanly (using non-PII fixtures)
+    const demoPlatform = {
       id: 'platform',
       defaultTrialPlanCode: 'PRO',
       defaultTrialDays: 14,
@@ -2518,12 +2585,12 @@ describe('Audit v2 Critical & High Regressions', () => {
       extraUserYearlyMmk: 50000,
       extraBranchMonthlyMmk: 15000,
       extraBranchYearlyMmk: 150000,
-      kbzPayName: 'MG NYI NYI LINN',
-      kbzPayPhone: '09677399988',
+      kbzPayName: 'TallyMM Demo KPay',
+      kbzPayPhone: '09-000-000-001',
       kbzPayQrImage: validSlip,
-      wavePayName: 'Nyi Nyi Lin',
-      wavePayPhone: '09677399988',
-      wavePayQrImage: validSlip,
+      wavePayName: 'TallyMM Demo Wave',
+      wavePayPhone: '09-000-000-002',
+      wavePayQrImage: null,
       bankTransferNotes: 'ငွေလွှဲပြီးပါက Slip တင်ပါ',
       supportPhone: null,
       supportViber: null,
@@ -2535,10 +2602,24 @@ describe('Audit v2 Critical & High Regressions', () => {
       announcementBannerEn: null,
       announcementBannerMm: null,
       updatedAt: '2026-12-25T00:00:00.000Z',
-    });
-    assert.ok(msg.includes('MG NYI NYI LINN'));
-    assert.ok(msg.includes('Nyi Nyi Lin'));
-    assert.ok(msg.includes('<code>09677399988</code>'));
-    assert.ok(msg.includes('https://tallymm.shop/billing'));
+    };
+    const kbzMsg = buildBillingInfoTelegramMessage([], demoPlatform, 'KBZPAY');
+    assert.ok(kbzMsg.includes('TallyMM Demo KPay'));
+    assert.ok(kbzMsg.includes('<code>09-000-000-001</code>'));
+    assert.equal(kbzMsg.includes('TallyMM Demo Wave'), false);
+    assert.ok(kbzMsg.includes('QR ပုံ ပေးပို့ပေးထားပါသည်'));
+
+    // When selected provider has no QR image configured, omit the "QR photo below" footer
+    const waveMsg = buildBillingInfoTelegramMessage([], demoPlatform, 'WAVEPAY');
+    assert.ok(waveMsg.includes('TallyMM Demo Wave'));
+    assert.equal(waveMsg.includes('QR ပုံ ပေးပို့ပေးထားပါသည်'), false);
+
+    // Gated unauthenticated message never leaks payment phone numbers or account names
+    const gateMsg = buildBillingGateTelegramMessage('UNAUTHENTICATED', demoPlatform);
+    assert.equal(gateMsg.includes('09-000-000-001'), false);
+    assert.equal(gateMsg.includes('TallyMM Demo KPay'), false);
+    assert.ok(gateMsg.includes('https://tallymm.shop/billing'));
+    const expiredGateMsg = buildBillingGateTelegramMessage('EXPIRED', demoPlatform);
+    assert.ok(expiredGateMsg.includes('သက်တမ်းကုန်'));
   });
 });

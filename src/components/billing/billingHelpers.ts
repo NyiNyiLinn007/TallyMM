@@ -14,6 +14,10 @@ export interface BillingPaymentConfig {
   supportViber: string | null;
   supportTelegram: string | null;
   supportEmail: string | null;
+  telegramBillingTokens?: {
+    KBZPAY: string | null;
+    WAVEPAY: string | null;
+  } | null;
 }
 
 export interface BillingPaymentRequestItem {

@@ -23,7 +23,7 @@ import {
   notifyOwnerSlipReviewed,
 } from '@/services/billingEmailService';
 import { notifyAdminTelegram } from '@/services/telegramBotService';
-import { escapeTelegramHtml } from '@/lib/telegramKnowledge';
+import { createTelegramBillingToken, escapeTelegramHtml } from '@/lib/telegramKnowledge';
 import { logPlatformAudit } from '@/services/platformAdminService';
 import type {
   GenerateVouchersInput,
@@ -201,6 +201,19 @@ export async function getStoreBillingSummary(user: AuthUser) {
       : [];
   const hasSlipSet = new Set(withSlipRows.map((row) => row.id));
 
+  const telegramBillingTokens = canViewBillingSecrets
+    ? {
+        KBZPAY: createTelegramBillingToken({
+          provider: 'KBZPAY',
+          storeId: user.storeId,
+        }),
+        WAVEPAY: createTelegramBillingToken({
+          provider: 'WAVEPAY',
+          storeId: user.storeId,
+        }),
+      }
+    : null;
+
   return {
     store: {
       id: user.store.id,
@@ -232,6 +245,7 @@ export async function getStoreBillingSummary(user: AuthUser) {
       supportViber: platform.supportViber,
       supportTelegram: platform.supportTelegram,
       supportEmail: platform.supportEmail,
+      telegramBillingTokens,
     },
     requests: requests.map((r) => ({
       id: r.id,

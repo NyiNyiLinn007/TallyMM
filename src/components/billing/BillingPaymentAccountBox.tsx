@@ -4,7 +4,7 @@ import React from 'react';
 import { useI18n } from '@/lib/i18n';
 import { formatCurrency } from '@/lib/utils';
 import { normalizeTelegramContact } from '@/lib/telegramHelper';
-import { QrCode, Send, ShieldCheck } from '@/components/ui/Icons';
+import { Mail, QrCode, Send, ShieldCheck } from '@/components/ui/Icons';
 import type { BillingPaymentConfig } from '@/components/billing/billingHelpers';
 
 interface BillingPaymentAccountBoxProps {
@@ -21,7 +21,11 @@ export function BillingPaymentAccountBox({
   const { t } = useI18n();
   const providerLabel = paymentProvider === 'KBZPAY' ? 'KBZPay' : 'WavePay';
   const telegram = normalizeTelegramContact(paymentConfig.supportTelegram || '@tallymm_bot');
-  const telegramBillingUrl = telegram ? `${telegram.url}?start=billing` : 'https://t.me/tallymm_bot?start=billing';
+  const signedToken = paymentConfig.telegramBillingTokens?.[paymentProvider] ?? null;
+  const baseTelegramUrl = telegram?.url || 'https://t.me/tallymm_bot';
+  const telegramBillingUrl = signedToken
+    ? `${baseTelegramUrl}?start=${encodeURIComponent(signedToken)}`
+    : `${baseTelegramUrl}?start=billing`;
 
   return (
     <div
@@ -55,8 +59,8 @@ export function BillingPaymentAccountBox({
           </div>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
             {t(
-              `For payment account security, ${providerLabel} phone number and QR code are sent privately via ${telegram?.handle || '@tallymm_bot'}. Transfer ${formatCurrency(payableMmk)}, then submit your slip below.`,
-              `ငွေပေးချေမှုအကောင့် လုံခြုံရေးအတွက် ${providerLabel} ဖုန်းနံပါတ်နှင့် QR ပုံကို ${telegram?.handle || '@tallymm_bot'} မှတစ်ဆင့် တိုက်ရိုက်ပြသပေးပါသည်။ ${formatCurrency(payableMmk)} လွှဲပြီးပါက အောက်တွင် Slip တင်ပေးပါ။`
+              `For account security, ${providerLabel} phone number and QR code are sent privately to verified store owners via ${telegram?.handle || '@tallymm_bot'}. Transfer ${formatCurrency(payableMmk)}, then upload your slip below.`,
+              `ငွေပေးချေမှုအကောင့် လုံခြုံရေးအတွက် ${providerLabel} ဖုန်းနံပါတ်နှင့် QR ပုံကို ဆိုင်ပိုင်ရှင်အကောင့် အတည်ပြုပြီးသူများထံ ${telegram?.handle || '@tallymm_bot'} မှတစ်ဆင့် တိုက်ရိုက်ပေးပို့ပါသည်။ ${formatCurrency(payableMmk)} လွှဲပြီးပါက အောက်တွင် Slip တင်ပေးပါ။`
             )}
           </p>
         </div>
@@ -95,6 +99,31 @@ export function BillingPaymentAccountBox({
         >
           <ShieldCheck size={14} style={{ color: 'var(--primary)', flexShrink: 0, marginTop: 2 }} />
           <span>{paymentConfig.bankTransferNotes}</span>
+        </div>
+      )}
+
+      {paymentConfig.supportEmail && (
+        <div
+          style={{
+            fontSize: 11,
+            color: 'var(--text-muted)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            flexWrap: 'wrap',
+          }}
+        >
+          <Mail size={12} style={{ flexShrink: 0 }} />
+          <span>
+            {t('No Telegram?', 'Telegram မရှိပါက')}{' '}
+            <a
+              href={`mailto:${paymentConfig.supportEmail}?subject=${encodeURIComponent(`TallyMM ${providerLabel} Payment Info`)}`}
+              style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}
+            >
+              {paymentConfig.supportEmail}
+            </a>{' '}
+            {t('to request payment details.', 'သို့ ဆက်သွယ်၍ ငွေလွှဲအချက်အလက် တောင်းယူနိုင်ပါသည်။')}
+          </span>
         </div>
       )}
     </div>

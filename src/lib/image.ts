@@ -8,6 +8,8 @@ export interface CompressImageOptions {
   mimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
   quality?: number;
   maxChars?: number;
+  /** Skip WebP in size-reduction fallbacks (required for Telegram Bot `sendPhoto`, which rejects WebP). */
+  disableWebpFallback?: boolean;
 }
 
 export function resizeImageToDataUrl(
@@ -16,12 +18,19 @@ export function resizeImageToDataUrl(
 ): Promise<string> {
   const resolved: Required<CompressImageOptions> =
     typeof options === 'number'
-      ? { maxSize: options, mimeType: 'image/jpeg', quality: 0.82, maxChars: 450_000 }
+      ? {
+          maxSize: options,
+          mimeType: 'image/jpeg',
+          quality: 0.82,
+          maxChars: 450_000,
+          disableWebpFallback: false,
+        }
       : {
           maxSize: options.maxSize ?? 320,
           mimeType: options.mimeType ?? 'image/jpeg',
           quality: options.quality ?? 0.82,
           maxChars: options.maxChars ?? 450_000,
+          disableWebpFallback: options.disableWebpFallback ?? false,
         };
 
   return new Promise((resolve, reject) => {
@@ -55,14 +64,23 @@ export function resizeImageToDataUrl(
         let result = canvas.toDataURL(resolved.mimeType, resolved.quality);
         // Guard against oversized PNG/base64 payloads exceeding the 500K API cap
         if (result.length > resolved.maxChars) {
-          const fallbackFormats: Array<{ mime: 'image/webp' | 'image/jpeg'; quality: number }> = [
-            { mime: 'image/webp', quality: 0.88 },
-            { mime: 'image/webp', quality: 0.76 },
-            { mime: 'image/jpeg', quality: 0.85 },
-            { mime: 'image/jpeg', quality: 0.72 },
-            { mime: 'image/jpeg', quality: 0.58 },
-            { mime: 'image/jpeg', quality: 0.45 },
-          ];
+          const fallbackFormats: Array<{ mime: 'image/webp' | 'image/jpeg'; quality: number }> =
+            resolved.disableWebpFallback
+              ? [
+                  { mime: 'image/jpeg', quality: 0.9 },
+                  { mime: 'image/jpeg', quality: 0.82 },
+                  { mime: 'image/jpeg', quality: 0.72 },
+                  { mime: 'image/jpeg', quality: 0.58 },
+                  { mime: 'image/jpeg', quality: 0.45 },
+                ]
+              : [
+                  { mime: 'image/webp', quality: 0.88 },
+                  { mime: 'image/webp', quality: 0.76 },
+                  { mime: 'image/jpeg', quality: 0.85 },
+                  { mime: 'image/jpeg', quality: 0.72 },
+                  { mime: 'image/jpeg', quality: 0.58 },
+                  { mime: 'image/jpeg', quality: 0.45 },
+                ];
           for (const attempt of fallbackFormats) {
             if (attempt.mime === 'image/jpeg') {
               ctx.fillStyle = '#ffffff';
