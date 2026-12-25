@@ -489,8 +489,8 @@ export function buildMenuTopicMessage(
       return [
         `<b>🚀 ၅ မိနစ်အတွင်း TallyMM စတင်အသုံးပြုနည်း</b>`,
         ``,
-        `1️⃣ ${SITE_URL}/register တွင် ဆိုင်အကောင့်ဖွင့်ပါ`,
-        `2️⃣ အီးမေးလ်သို့ ရောက်လာသော ဂဏန်း ၆ လုံး OTP ကုဒ်ဖြင့် အတည်ပြုပါ`,
+        `1️⃣ <b>အမြန်ဆုံးနည်း:</b> ${SITE_URL}/login တွင် <b>Google ဖြင့် ၁ ချက်တည်း</b> ဝင်ဖွင့်ပါ (OTP စောင့်စရာမလိုဘဲ ဆိုင်အကောင့်နှင့် အခမဲ့ Pro Trial တန်းပွင့်ပါသည်)`,
+        `2️⃣ <b>သို့မဟုတ် အီးမေးလ်ဖြင့်:</b> ${SITE_URL}/register တွင် ဆိုင်အကောင့်ဖွင့်ပြီး ဂဏန်း ၆ လုံး OTP ကုဒ်ဖြင့် အတည်ပြုပါ`,
         `3️⃣ ဆိုင်အမည်၊ လိပ်စာ၊ Logo ထည့်ပြီး နမူနာပစ္စည်းများဖြင့် ချက်ချင်းစမ်းသုံးနိုင်ပါသည်`,
         `4️⃣ Chrome / Safari မှ <b>Install App / Add to Home Screen</b> နှိပ်၍ ဖုန်း App ကဲ့သို့ သုံးပါ`,
         `5️⃣ ငွေသားအရောင်းမစမီ <b>Shifts (/shifts)</b> တွင် အလုပ်ချိန်ဖွင့်ပြီး POS စတင်ရောင်းချပါ`,
@@ -631,6 +631,7 @@ ${publicPlans}
 - Payment methods for subscription: KBZPay or WavePay (signed-in Store Owners click "Get QR on Telegram" on https://tallymm.shop/billing to receive the official account number & QR privately via @tallymm_bot, then upload slip + transaction ref on /billing), or instant Prepaid Voucher (TALLY-PRO-XXXX-XXXX). Bank Transfer is not offered for subscription payments.
 
 KEY FEATURE FACTS:
+- One-Click Google Sign-In: New store owners can sign up and log in immediately on https://tallymm.shop/login or /register using "Continue with Google" (auto-creates their store + free Pro trial with no OTP wait), or register with Email + 6-digit OTP.
 - Direct Web Bluetooth Thermal Printing (58mm & 80mm, full Myanmar Unicode Canvas rasterizer + logo, Auto-Cut, RJ11 Cash Drawer kick, Safe Mode 20B) works on Android/Windows/macOS Chrome & Edge for BLE 4.0+ printers. Cashiers and Managers can open Bluetooth Printer settings directly from the POS toolbar Bluetooth icon; Store Owners can also configure it in /settings. Classic Bluetooth 2.0 printers use Android RawBT + standard Print. iOS Safari requires AirPrint printers.
 - USB & Bluetooth HID barcode scanners work out-of-the-box on POS without clicking search bar, plus built-in Phone Camera Scanner.
 - Offline POS Queue is ${offlineOnFree ? 'enabled on BOTH Free and Pro plans' : 'available on the Pro plan'} — sales queue locally and auto-sync when internet returns.

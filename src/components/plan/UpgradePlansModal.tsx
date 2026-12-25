@@ -11,7 +11,8 @@ import {
   type AddonPricingDTO,
   type PlanConfigDTO,
 } from '@/lib/planHelpers';
-import { Check, Loader2, Sparkles, X } from '@/components/ui/Icons';
+import { normalizeTelegramContact } from '@/lib/telegramHelper';
+import { Check, Loader2, Send, Sparkles, X } from '@/components/ui/Icons';
 
 interface PublicPlansResponse {
   plans: PlanConfigDTO[];
@@ -20,6 +21,7 @@ interface PublicPlansResponse {
   support: {
     phone: string | null;
     viber: string | null;
+    telegram?: string | null;
     email: string | null;
   };
 }
@@ -347,8 +349,8 @@ export function UpgradePlansModal({
                   </strong>
                   <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>
                     {t(
-                      'Add extra staff or store branches anytime on an active Pro plan.',
-                      'Pro Plan ပေါ်တွင် ဝန်ထမ်းနှင့် ဆိုင်ခွဲများကို လိုအပ်သလောက် ထပ်တိုးနိုင်ပါသည်။'
+                      'Add extra products, staff, or store branches anytime on an active Pro plan.',
+                      'Pro Plan ပေါ်တွင် ကုန်ပစ္စည်း၊ ဝန်ထမ်းနှင့် ဆိုင်ခွဲများကို လိုအပ်သလောက် ထပ်တိုးနိုင်ပါသည်။'
                     )}
                   </div>
                 </div>
@@ -412,19 +414,54 @@ export function UpgradePlansModal({
             >
               <div>
                 <strong>{t('Ready to upgrade?', 'အဆင့်မြှင့်တင်ရန် အသင့်ဖြစ်ပြီလား?')}</strong>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: 2 }}>
-                  {data.support.phone || data.support.viber || data.support.email
-                    ? [
-                        data.support.phone ? `${t('Phone', 'ဖုန်း')}: ${data.support.phone}` : null,
-                        data.support.viber ? `Viber: ${data.support.viber}` : null,
-                        data.support.email ? `Email: ${data.support.email}` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' • ')
-                    : t(
-                        'Contact your TallyMM administrator to activate KBZPay / WavePay or a Prepaid Voucher.',
-                        'KBZPay / WavePay သို့မဟုတ် Voucher Code ဖြင့် Plan အဆင့်မြှင့်ရန် TallyMM စီမံခန့်ခွဲသူထံ ဆက်သွယ်ပါ။'
-                      )}
+                <div
+                  style={{
+                    fontSize: 'var(--text-xs)',
+                    color: 'var(--text-muted)',
+                    marginTop: 4,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  {(() => {
+                    const telegram = normalizeTelegramContact(data.support.telegram);
+                    const textParts = [
+                      data.support.phone ? `${t('Phone', 'ဖုန်း')}: ${data.support.phone}` : null,
+                      data.support.viber ? `Viber: ${data.support.viber}` : null,
+                      data.support.email ? `Email: ${data.support.email}` : null,
+                    ].filter(Boolean);
+                    if (!telegram && textParts.length === 0) {
+                      return t(
+                        'Go to Billing to upgrade via KBZPay / WavePay or a Prepaid Voucher.',
+                        'KBZPay / WavePay သို့မဟုတ် Voucher Code ဖြင့် Plan အဆင့်မြှင့်ရန် ငွေပေးချေမှု စာမျက်နှာသို့ သွားပါ။'
+                      );
+                    }
+                    return (
+                      <>
+                        {telegram && (
+                          <a
+                            href={telegram.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              color: 'var(--primary)',
+                              fontWeight: 600,
+                              textDecoration: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Send size={12} strokeWidth={2} />
+                            {telegram.handle}
+                          </a>
+                        )}
+                        {textParts.length > 0 && <span>{textParts.join(' • ')}</span>}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

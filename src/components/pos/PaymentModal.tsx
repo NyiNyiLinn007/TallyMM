@@ -477,8 +477,11 @@ export default function PaymentModal({
     if (requiresOpenShift && hasOpenShift === false) return false;
     if (creditOverLimit) return false;
     if (paymentMethod === 'CASH') return paidAmount >= grandTotal;
-    if (paymentMethod === 'CARD' || paymentMethod === 'MOBILE_BANKING') {
+    if (paymentMethod === 'CARD') {
       return paymentReference.trim().length > 0;
+    }
+    if (paymentMethod === 'MOBILE_BANKING') {
+      return true;
     }
     if (paymentMethod === 'CREDIT') {
       return Boolean(selectedCustomer) && paidAmount < grandTotal && creditDueAmount > 0;
@@ -487,7 +490,7 @@ export default function PaymentModal({
       const validLegs = splitLegs.filter((l) => (parseFloat(l.amountStr) || 0) > 0);
       if (validLegs.length === 0) return false;
       for (const leg of validLegs) {
-        if ((leg.method === 'CARD' || leg.method === 'MOBILE_BANKING') && !leg.reference.trim()) {
+        if (leg.method === 'CARD' && !leg.reference.trim()) {
           return false;
         }
         if (leg.method === 'CREDIT' && !selectedCustomer) {
@@ -1028,17 +1031,38 @@ export default function PaymentModal({
                     color: 'var(--text-secondary)',
                   }}
                 >
-                  {t('paymentReference')} *
+                  {paymentMethod === 'CARD'
+                    ? `${t('paymentReference')} *`
+                    : `${t('paymentReference')} (${t('Optional', 'မထည့်လည်းရ')})`}
                 </div>
                 <input
                   type="text"
                   className="input"
-                  placeholder={t('transactionCode')}
+                  placeholder={
+                    paymentMethod === 'MOBILE_BANKING'
+                      ? t('KBZPay / WavePay or Ref code (optional)', 'KBZPay / WavePay သို့ လွှဲနံပါတ် (မထည့်လည်းရ)')
+                      : t('transactionCode')
+                  }
                   value={paymentReference}
                   onChange={(e) => setPaymentReference(e.target.value)}
                   maxLength={100}
-                  autoFocus={!autoFocusCustomer}
+                  autoFocus={!autoFocusCustomer && paymentMethod === 'CARD'}
                 />
+                {paymentMethod === 'MOBILE_BANKING' && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                    {['KBZPay', 'WavePay', 'AYA Pay', 'CB Pay'].map((wallet) => (
+                      <button
+                        key={wallet}
+                        type="button"
+                        className={`btn btn-sm ${paymentReference === wallet ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{ padding: '2px 10px', fontSize: 11 }}
+                        onClick={() => setPaymentReference(paymentReference === wallet ? '' : wallet)}
+                      >
+                        {wallet}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1190,7 +1214,11 @@ export default function PaymentModal({
                       type="text"
                       className="input"
                       style={{ width: '100%', fontSize: 12 }}
-                      placeholder={t('Ref code *', 'လွှဲနံပါတ် *')}
+                      placeholder={
+                        leg.method === 'CARD'
+                          ? t('Ref code *', 'လွှဲနံပါတ် *')
+                          : t('KBZPay / WavePay / Ref (optional)', 'KBZPay / WavePay / လွှဲနံပါတ် (မထည့်လည်းရ)')
+                      }
                       value={leg.reference}
                       onChange={(e) => {
                         const next = [...splitLegs];

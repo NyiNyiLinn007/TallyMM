@@ -848,7 +848,7 @@ export async function createSale(
             for (const leg of inputPayments) {
               const amt = roundMmk(leg.amount);
               const ref = leg.reference?.trim() || null;
-              if ((leg.method === 'CARD' || leg.method === 'MOBILE_BANKING') && !ref) {
+              if (leg.method === 'CARD' && !ref) {
                 throw new ApiError(`Payment reference is required for ${leg.method} leg`, 400);
               }
               if (leg.method === 'CREDIT') {
@@ -907,8 +907,8 @@ export async function createSale(
             dueAmount = 0;
             normalizedLegs.push({ method: 'CASH', amount: totalAmount, reference: null });
           } else {
-            if (!cleanPaymentReference) {
-              throw new ApiError('Payment reference is required for non-cash payments', 400);
+            if (paymentMethod === 'CARD' && !cleanPaymentReference) {
+              throw new ApiError('Payment reference is required for card payments', 400);
             }
             // Reject stale checkout totals (e.g., if a limited promotion expired mid-checkout)
             if (Math.abs(roundMmk(paidAmount) - totalAmount) > 0) {

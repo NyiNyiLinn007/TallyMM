@@ -21,8 +21,8 @@ export const GUIDE_CHAPTERS_PART_1: GuideChapter[] = [
       {
         id: 'account-onboarding',
         title: {
-          en: '1.1 Registration, Email OTP & First-Login Setup',
-          mm: '၁.၁ အကောင့်ဖွင့်ခြင်း၊ OTP အတည်ပြုခြင်းနှင့် ကနဦးဆိုင်ပြင်ဆင်မှု',
+          en: '1.1 One-Click Google Sign-In, Email OTP & First-Login Setup',
+          mm: '၁.၁ Google ဖြင့် ၁ ချက်တည်းဝင်ခြင်း၊ OTP မှတ်ပုံတင်ခြင်းနှင့် ကနဦးဆိုင်ပြင်ဆင်မှု',
         },
         summary: {
           en: 'Every new store starts with a free Pro Trial so you can test all features before choosing Free or Pro.',
@@ -30,12 +30,12 @@ export const GUIDE_CHAPTERS_PART_1: GuideChapter[] = [
         },
         steps: [
           {
-            en: 'Open tallymm.shop/register, enter your Name, Email, strong Password (8+ characters with letters & numbers), and Store Name, then click Create Store.',
-            mm: 'tallymm.shop/register သို့ဝင်ပြီး အမည်၊ အီးမေးလ်၊ လျှို့ဝှက်နံပါတ် (စာလုံး+ဂဏန်း ၈ လုံးအထက်) နှင့် ဆိုင်အမည်ဖြည့်၍ ဆိုင်ဖွင့်ပါ။',
+            en: 'Fastest (Recommended) — One-Click Google Sign-In: Open tallymm.shop/login or tallymm.shop/register and click "Continue with Google". Your store and free Pro Trial are created automatically with zero OTP wait.',
+            mm: 'အမြန်ဆုံးနည်း (အကြံပြု) — Google ဖြင့် ၁ ချက်တည်းဝင်ခြင်း — tallymm.shop/login သို့မဟုတ် /register တွင် "Google ဖြင့် ဆက်လုပ်မည်" ကိုနှိပ်လိုက်ရုံဖြင့် OTP စောင့်စရာမလိုဘဲ ဆိုင်အကောင့်နှင့် အခမဲ့ Pro Trial တန်းပွင့်လာပါမည်။',
           },
           {
-            en: 'Check your email inbox (and Spam folder if needed) for the 6-digit OTP verification code and enter it on the Verify Email screen.',
-            mm: 'သင့်အီးမေးလ်ထဲသို့ ရောက်လာသော ဂဏန်း ၆ လုံး OTP ကုဒ်ကို ရိုက်ထည့်၍ အီးမေးလ်အတည်ပြုပါ (Inbox မတွေ့ပါက Spam folder စစ်ပါ)။',
+            en: 'Or register with Email & OTP: On tallymm.shop/register, enter your Name, Email, strong Password (8+ characters with letters & numbers), and Store Name, then verify the 6-digit OTP sent to your email inbox (check Spam if needed).',
+            mm: 'သို့မဟုတ် အီးမေးလ် + OTP ဖြင့် ဖွင့်ခြင်း — tallymm.shop/register တွင် အမည်၊ အီးမေးလ်၊ လျှို့ဝှက်နံပါတ် (စာလုံး+ဂဏန်း ၈ လုံးအထက်) နှင့် ဆိုင်အမည်ဖြည့်၍ အီးမေးလ်သို့ရောက်လာသော ဂဏန်း ၆ လုံး OTP ကုဒ်ဖြင့် အတည်ပြုပါ (Inbox မတွေ့ပါက Spam စစ်ပါ)။',
           },
           {
             en: 'On first sign-in, the 3-step Setup Wizard appears: enter your English & Myanmar shop name, phone, address, and optionally load 1-Click Sample Products to practice right away.',
