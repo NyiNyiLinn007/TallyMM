@@ -97,8 +97,8 @@ const FAQS = [
   {
     qEn: 'How do I pay for Pro plans or extra users/branches in Myanmar?',
     qMm: 'မြန်မာနိုင်ငံမှ Pro Plan နှင့် ဝန်ထမ်း/ဆိုင်ခွဲ ထပ်တိုးခကို ဘယ်လို ပေးချေရမလဲ?',
-    aEn: 'You can pay directly via KBZPay, WavePay, Bank Transfer, or a Prepaid Activation Voucher. No international credit card is required.',
-    aMm: 'နိုင်ငံတကာ Credit Card မလိုဘဲ KBZPay, WavePay, ဘဏ်ငွေလွှဲ သို့မဟုတ် Prepaid Voucher Code ဖြင့် လွယ်ကူစွာ ငွေပေးချေနိုင်ပါသည်။',
+    aEn: 'You can pay directly via KBZPay, WavePay (request payment QR via @tallymm_bot), or a Prepaid Activation Voucher. No international credit card is required.',
+    aMm: 'နိုင်ငံတကာ Credit Card မလိုဘဲ KBZPay, WavePay (@tallymm_bot တွင် ငွေလွှဲ QR ရယူ၍) သို့မဟုတ် Prepaid Voucher Code ဖြင့် လွယ်ကူစွာ ငွေပေးချေနိုင်ပါသည်။',
   },
   {
     qEn: 'Does TallyMM work with 80mm and 58mm thermal receipt printers?',

@@ -41,8 +41,8 @@ export function AdminPlatformConfigTab({
     try {
       const dataUrl = await resizeImageToDataUrl(file, {
         maxSize: 512,
-        mimeType: 'image/webp',
-        quality: 0.88,
+        mimeType: 'image/png',
+        quality: 0.95,
         maxChars: 450_000,
       });
       updateField(field, dataUrl);
@@ -310,10 +310,16 @@ export function AdminPlatformConfigTab({
 
         {/* KBZPay & WavePay Billing QR Setup */}
         <div className="glass-card" style={{ padding: 'var(--space-lg)' }}>
-          <h3 className="heading-4" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 'var(--space-md)' }}>
+          <h3 className="heading-4" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
             <QrCode size={17} strokeWidth={1.75} />
             {t('Subscription Payment Accounts (KBZPay / WavePay)', 'ငွေပေးချေမှု အကောင့်နှင့် QR (KBZPay / WavePay)')}
           </h3>
+          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-md)' }}>
+            {t(
+              'Hidden from the web /billing page for account security — delivered privately via Telegram @tallymm_bot when customers request billing info.',
+              'အကောင့်လုံခြုံရေးအတွက် ဝဘ်ဆိုက် /billing စာမျက်နှာတွင် မပြသဘဲ ဖောက်သည်များ Telegram @tallymm_bot တွင် ငွေလွှဲအချက်အလက် တောင်းယူမှသာ တိုက်ရိုက်ပေးပို့ပြသပါမည်။'
+            )}
+          </p>
 
           <div
             style={{
@@ -466,15 +472,15 @@ export function AdminPlatformConfigTab({
           </div>
 
           <div className="input-group" style={{ marginTop: 'var(--space-md)' }}>
-            <label className="input-label">{t('Bank Transfer / Payment Notes', 'ဘဏ်ငွေလွှဲ / ငွေပေးချေမှု မှတ်ချက်')}</label>
+            <label className="input-label">{t('Payment Instructions / Notes', 'ငွေပေးချေမှု လမ်းညွှန် / မှတ်ချက်')}</label>
             <textarea
               className="input"
               rows={2}
               value={config.bankTransferNotes ?? ''}
               onChange={(e) => updateField('bankTransferNotes', e.target.value || null)}
               placeholder={t(
-                'Optional bank account details or instructions shown on /billing',
-                'ငွေလွှဲပြီးပါက ဘောင်ချာပုံနှင့် ငွေလွှဲနံပါတ် ထည့်သွင်းပေးပါ'
+                'Optional transfer instructions shown on /billing and in @tallymm_bot billing info',
+                'ငွေလွှဲပြီးပါက ဘောင်ချာပုံနှင့် ငွေလွှဲနံပါတ် နောက်ဆုံး ၆ လုံး ထည့်သွင်းပေးပါ'
               )}
             />
           </div>

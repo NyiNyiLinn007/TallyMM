@@ -709,7 +709,7 @@ export const submitSubscriptionRequestSchema = z
     extraProductQty: z.coerce.number().int().min(0).max(200).default(0),
     extraUserQty: z.coerce.number().int().min(0).max(100).default(0),
     extraBranchQty: z.coerce.number().int().min(0).max(50).default(0),
-    paymentProvider: z.enum(['KBZPAY', 'WAVEPAY', 'BANK_TRANSFER']),
+    paymentProvider: z.enum(['KBZPAY', 'WAVEPAY']),
     transactionRef: z
       .string()
       .trim()

@@ -14,12 +14,15 @@ import { getAllPlanConfigs, getPlatformConfig } from '@/lib/planCache';
 import { resolveEffectiveTrialOffer } from '@/lib/planHelpers';
 import { consumeRateLimit } from '@/lib/rateLimit';
 import {
+  buildBillingInfoTelegramMessage,
   buildLivePricingTelegramMessage,
   buildMenuTopicMessage,
   buildTelegramSystemPrompt,
   buildWelcomeTelegramMessage,
   escapeTelegramHtml,
   extractAdminReplyTargetChatId,
+  isBillingInfoRequest,
+  parseImageDataUrl,
   sanitizeTelegramRelayText,
 } from '@/lib/telegramKnowledge';
 
@@ -77,26 +80,50 @@ interface InlineButton {
 const MAIN_MENU_KEYBOARD: InlineButton[][] = [
   [
     { text: '💰 ဈေးနှုန်းနှင့် Plan များ', callback_data: 'menu:pricing' },
+    { text: '💳 ငွေလွှဲအကောင့်နှင့် QR', callback_data: 'menu:billing' },
+  ],
+  [
     { text: '🚀 စတင်အသုံးပြုနည်း', callback_data: 'menu:quickstart' },
+    { text: '🛒 POS / Shift / အမြတ်', callback_data: 'menu:pos' },
   ],
   [
     { text: '🖨️ Bluetooth ပရင်တာ', callback_data: 'menu:printer' },
     { text: '📱 ဘားကုဒ်စကင်နာ', callback_data: 'menu:scanner' },
   ],
   [
-    { text: '🛒 POS / Shift / အမြတ်', callback_data: 'menu:pos' },
     { text: '📖 User Guide', callback_data: 'menu:guide' },
+    { text: '👨‍💻 Admin ဆက်သွယ်ရန်', callback_data: 'menu:contact' },
   ],
   [
-    { text: '👨‍💻 Admin ဆက်သွယ်ရန်', callback_data: 'menu:contact' },
     { text: '🌐 tallymm.shop ဖွင့်ရန်', url: 'https://tallymm.shop' },
+  ],
+];
+
+const PRICING_FOOTER_KEYBOARD: InlineButton[][] = [
+  [
+    { text: '💳 ငွေလွှဲအကောင့်နှင့် QR ရယူမည်', callback_data: 'menu:billing' },
+  ],
+  [
+    { text: '📋 မီနူး (Menu)', callback_data: 'menu:home' },
+    { text: '👨‍💻 Admin ဆက်သွယ်ရန်', callback_data: 'menu:contact' },
+  ],
+];
+
+const BILLING_INFO_KEYBOARD: InlineButton[][] = [
+  [
+    { text: '🌐 /billing တွင် Slip တင်မည်', url: 'https://tallymm.shop/billing' },
+  ],
+  [
+    { text: '💰 ဈေးနှုန်းများ', callback_data: 'menu:pricing' },
+    { text: '👨‍💻 Admin ဆက်သွယ်ရန်', callback_data: 'menu:contact' },
+    { text: '📋 မီနူး', callback_data: 'menu:home' },
   ],
 ];
 
 const COMPACT_FOOTER_KEYBOARD: InlineButton[][] = [
   [
     { text: '📋 မီနူး (Menu)', callback_data: 'menu:home' },
-    { text: '📖 User Guide', url: 'https://tallymm.shop/guide' },
+    { text: '💳 ငွေလွှဲ QR', callback_data: 'menu:billing' },
     { text: '👨‍💻 Admin ဆက်သွယ်ရန်', callback_data: 'menu:contact' },
   ],
 ];
@@ -175,6 +202,107 @@ export async function sendTelegramHtmlMessage(
     timeoutMs
   );
   return fallback.ok;
+}
+
+/**
+ * Send a base64 image data URL (`png`/`jpeg` via `sendPhoto`; `webp` fallback via `sendDocument`)
+ * directly to a Telegram chat with an optional HTML caption.
+ */
+async function sendTelegramPhotoFromDataUrl(
+  chatId: number | string,
+  dataUrl: string | null | undefined,
+  captionHtml: string,
+  baseFilename: string,
+  timeoutMs = 9000
+): Promise<boolean> {
+  const token = getBotToken();
+  if (!token) return false;
+
+  const parsed = parseImageDataUrl(dataUrl);
+  if (!parsed) return false;
+
+  // Telegram Bot API `sendPhoto` rejects WebP with IMAGE_PROCESS_FAILED; use `sendDocument` fallback for WebP
+  const useDocument = parsed.mimeType === 'image/webp';
+  const method = useDocument ? 'sendDocument' : 'sendPhoto';
+  const fieldName = useDocument ? 'document' : 'photo';
+
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  form.append('caption', captionHtml.slice(0, 1000));
+  form.append('parse_mode', 'HTML');
+  form.append(
+    fieldName,
+    new Blob([Uint8Array.from(parsed.buffer)], { type: parsed.mimeType }),
+    `${baseFilename}.${parsed.extension}`
+  );
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${TELEGRAM_API_BASE}/bot${token}/${method}`, {
+      method: 'POST',
+      body: form,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      console.error(`[Telegram] ${method} HTTP ${res.status}:`, errBody.slice(0, 200));
+    }
+    return res.ok;
+  } catch (err) {
+    console.error(`[Telegram] ${method} failed:`, err instanceof Error ? err.message : err);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendBillingInfoWithQr(
+  chatId: number,
+  plans: Awaited<ReturnType<typeof getAllPlanConfigs>>,
+  platform: Awaited<ReturnType<typeof getPlatformConfig>>
+): Promise<void> {
+  try {
+    const rate = await consumeRateLimit(`tg:bill:${chatId}`, {
+      limit: 10,
+      windowMs: 10 * 60_000,
+    });
+    if (!rate.allowed) {
+      await sendTelegramHtmlMessage(
+        chatId,
+        `⏳ ငွေလွှဲအချက်အလက် တောင်းယူမှုများနေပါသဖြင့် ${Math.max(1, Math.ceil(rate.retryAfterSeconds / 60))} မိနစ်ခန့် စောင့်ပြီး ထပ်မံတောင်းယူပေးပါ။`,
+        COMPACT_FOOTER_KEYBOARD
+      );
+      return;
+    }
+  } catch {
+    // Allow delivery if rate-limit store hiccups transiently
+  }
+
+  await sendTelegramHtmlMessage(
+    chatId,
+    buildBillingInfoTelegramMessage(plans, platform),
+    BILLING_INFO_KEYBOARD,
+    6000
+  );
+
+  if (platform.kbzPayQrImage) {
+    const kbzCaption = [
+      `📲 <b>KBZPay QR — TallyMM</b>`,
+      ...(platform.kbzPayName ? [`👤 ${escapeTelegramHtml(platform.kbzPayName)}`] : []),
+      ...(platform.kbzPayPhone ? [`📞 <code>${escapeTelegramHtml(platform.kbzPayPhone)}</code>`] : []),
+    ].join('\n');
+    await sendTelegramPhotoFromDataUrl(chatId, platform.kbzPayQrImage, kbzCaption, 'tallymm-kbzpay-qr');
+  }
+
+  if (platform.wavePayQrImage) {
+    const waveCaption = [
+      `📲 <b>WavePay QR — TallyMM</b>`,
+      ...(platform.wavePayName ? [`👤 ${escapeTelegramHtml(platform.wavePayName)}`] : []),
+      ...(platform.wavePayPhone ? [`📞 <code>${escapeTelegramHtml(platform.wavePayPhone)}</code>`] : []),
+    ].join('\n');
+    await sendTelegramPhotoFromDataUrl(chatId, platform.wavePayQrImage, waveCaption, 'tallymm-wavepay-qr');
+  }
 }
 
 /**
@@ -396,8 +524,11 @@ async function handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> 
       await sendTelegramHtmlMessage(
         chatId,
         buildLivePricingTelegramMessage(plans, platform),
-        COMPACT_FOOTER_KEYBOARD
+        PRICING_FOOTER_KEYBOARD
       );
+      return;
+    case 'menu:billing':
+      await sendBillingInfoWithQr(chatId, plans, platform);
       return;
     case 'menu:quickstart':
       await sendTelegramHtmlMessage(
@@ -495,13 +626,31 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
 
   // 2. Utility & menu commands
   const lower = rawText.toLowerCase();
-  const command = lower.split(/\s+/)[0].replace(/@tallymm_bot$/i, '');
+  const parts = lower.split(/\s+/);
+  const command = parts[0].replace(/@tallymm_bot$/i, '');
+  const commandArg = (parts[1] || '').trim();
 
   if (command === '/myid') {
     await sendTelegramHtmlMessage(
       chatId,
       `🆔 Your Telegram Chat ID: <code>${chatId}</code>`
     );
+    return;
+  }
+
+  // Deep link from https://tallymm.shop/billing (`t.me/tallymm_bot?start=billing`) or direct commands
+  if (
+    (command === '/start' && /^(billing|pay|qr|bill)$/i.test(commandArg)) ||
+    command === '/billing' ||
+    command === '/bill' ||
+    command === '/pay' ||
+    command === '/qr'
+  ) {
+    const [plans, platform] = await Promise.all([
+      getAllPlanConfigs(),
+      getPlatformConfig(),
+    ]);
+    await sendBillingInfoWithQr(chatId, plans, platform);
     return;
   }
 
@@ -527,7 +676,7 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
     await sendTelegramHtmlMessage(
       chatId,
       buildLivePricingTelegramMessage(plans, platform),
-      COMPACT_FOOTER_KEYBOARD
+      PRICING_FOOTER_KEYBOARD
     );
     return;
   }
@@ -555,6 +704,16 @@ async function handleTextMessage(msg: TelegramMessage): Promise<void> {
     msg.reply_to_message.text.includes('Admin ထံ တိုက်ရိုက်ဆက်သွယ်ရန်')
   ) {
     await handleCustomerSupportRelay(chatId, msg.from, rawText);
+    return;
+  }
+
+  // 2.5. Direct billing/payment QR request in natural English or Myanmar (instant DB response + QR photos)
+  if (isBillingInfoRequest(rawText)) {
+    const [plans, platform] = await Promise.all([
+      getAllPlanConfigs(),
+      getPlatformConfig(),
+    ]);
+    await sendBillingInfoWithQr(chatId, plans, platform);
     return;
   }
 

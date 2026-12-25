@@ -350,8 +350,8 @@ export const GUIDE_CHAPTERS_PART_2: GuideChapter[] = [
         ],
         steps: [
           {
-            en: 'Upgrade or Renew via KBZPay / WavePay / Bank Transfer: On /billing, pick Pro (Monthly or Yearly — Yearly saves 2 months!), optionally bundle Extra Product Packs, Extra Users (+1), or Extra Branches (+1), scan the QR to transfer, enter your Transaction Reference ID, upload the slip screenshot, and submit.',
-            mm: 'KBZPay / WavePay / ဘဏ်လွှဲဖြင့် သက်တမ်းတိုးခြင်း — /billing တွင် Pro (လစဉ် သို့ နှစ်စဉ် — နှစ်စဉ်ဝယ်ပါက ၂ လစာသက်သာ) ရွေးပြီး လိုအပ်ပါက ကုန်ပစ္စည်းအပို/ဝန်ထမ်းအပို/ဆိုင်ခွဲအပို တွဲရွေး၍ QR ဖြင့်ငွေလွှဲကာ စလစ်ပုံနှင့် Transaction ID တင်ပါ။',
+            en: 'Upgrade or Renew via KBZPay / WavePay: On /billing, pick Pro (Monthly or Yearly — Yearly saves 2 months!), optionally bundle Extra Product Packs, Extra Users (+1), or Extra Branches (+1), tap "Get QR on Telegram" (@tallymm_bot) to receive the official KBZPay / WavePay number & QR, transfer the exact amount, then enter your Transaction Reference ID and upload the slip screenshot on /billing.',
+            mm: 'KBZPay / WavePay ဖြင့် သက်တမ်းတိုးခြင်း — /billing တွင် Pro (လစဉ် သို့ နှစ်စဉ် — နှစ်စဉ်ဝယ်ပါက ၂ လစာသက်သာ) ရွေးပြီး လိုအပ်ပါက ကုန်ပစ္စည်းအပို/ဝန်ထမ်းအပို/ဆိုင်ခွဲအပို တွဲရွေးကာ "Telegram တွင် QR ယူမည်" (@tallymm_bot) မှတစ်ဆင့် KBZPay/WavePay နံပါတ်နှင့် QR ရယူငွေလွှဲပြီး /billing တွင် စလစ်ပုံနှင့် Transaction ID တင်ပါ။',
           },
           {
             en: 'Fast Approval & Printable Invoice: Once approved by TallyMM Admin, you receive an email confirmation, your plan activates instantly, and a printable Subscription Invoice (A4 / 80mm) appears in your Billing History.',

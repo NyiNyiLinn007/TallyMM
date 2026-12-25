@@ -70,7 +70,7 @@ export function BillingSlipFormCard({
   const [extraProductQty, setExtraProductQty] = useState(0);
   const [extraUserQty, setExtraUserQty] = useState(0);
   const [extraBranchQty, setExtraBranchQty] = useState(0);
-  const [paymentProvider, setPaymentProvider] = useState<'KBZPAY' | 'WAVEPAY' | 'BANK_TRANSFER'>('KBZPAY');
+  const [paymentProvider, setPaymentProvider] = useState<'KBZPAY' | 'WAVEPAY'>('KBZPAY');
   const [transactionRef, setTransactionRef] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
   const [slipImage, setSlipImage] = useState('');
@@ -225,8 +225,8 @@ export function BillingSlipFormCard({
                 `သင့်ဆိုင်တွင် သက်တမ်းကန့်သတ်ချက်မရှိသော ${storePlanCode} Plan ပွင့်နေပြီးဖြစ်ပါသည်။ ပိုမိုမြင့်မားသော Plan သို့ အဆင့်မြှင့်လိုမှသာ ငွေပေးချေရန် လိုအပ်ပါသည်။`
               )
             : t(
-                'Transfer the exact amount, upload your receipt slip, and enter your transaction reference.',
-                'ကျသင့်ငွေလွှဲပြီး ငွေလွှဲဘောင်ချာပုံနှင့် ငွေလွှဲနံပါတ်ကို ထည့်သွင်းပေးပို့ပါ။'
+                'Get the KBZPay / WavePay QR via @tallymm_bot, transfer the exact amount, then upload your receipt slip and transaction reference.',
+                '@tallymm_bot တွင် KBZPay / WavePay ငွေလွှဲအကောင့်နှင့် QR ရယူပြီး ကျသင့်ငွေလွှဲကာ ဘောင်ချာပုံနှင့် ငွေလွှဲနံပါတ်ကို တင်သွင်းပေးပါ။'
               )}
         </p>
       </div>
@@ -541,7 +541,6 @@ export function BillingSlipFormCard({
               [
                 { key: 'KBZPAY', label: 'KBZPay' },
                 { key: 'WAVEPAY', label: 'WavePay' },
-                { key: 'BANK_TRANSFER', label: t('Bank Transfer', 'ဘဏ်ငွေလွှဲ') },
               ] as const
             ).map((prov) => (
               <button
@@ -559,7 +558,6 @@ export function BillingSlipFormCard({
             paymentProvider={paymentProvider}
             paymentConfig={paymentConfig}
             payableMmk={payableMmk}
-            onPreviewImage={onPreviewImage}
           />
 
           <div className="form-grid-2" style={{ gap: 'var(--space-sm)', alignItems: 'end' }}>

@@ -227,12 +227,6 @@ export async function getStoreBillingSummary(user: AuthUser) {
       extraBranchYearlyMmk: platform.extraBranchYearlyMmk,
     },
     paymentConfig: {
-      kbzPayName: platform.kbzPayName,
-      kbzPayPhone: platform.kbzPayPhone,
-      kbzPayQrImage: platform.kbzPayQrImage,
-      wavePayName: platform.wavePayName,
-      wavePayPhone: platform.wavePayPhone,
-      wavePayQrImage: platform.wavePayQrImage,
       bankTransferNotes: platform.bankTransferNotes,
       supportPhone: platform.supportPhone,
       supportViber: platform.supportViber,

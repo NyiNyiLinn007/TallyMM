@@ -70,8 +70,8 @@ export function TermsPageClient({
             </h2>
             <p style={{ color: 'var(--text-secondary)' }}>
               {t(
-                'Payments submitted via KBZPay, WavePay, or bank transfer require valid transaction references. Submitting forged slips or abusing system limits may result in store suspension.',
-                'KBZPay, WavePay သို့မဟုတ် ဘဏ်ငွေလွှဲဖြင့် တင်ပြသော ငွေပေးချေမှုများသည် မှန်ကန်သော ငွေလွှဲနံပါတ် ပါဝင်ရမည်ဖြစ်ပြီး အတုအပပြုလုပ်ပါက ဆိုင်အကောင့် ရပ်ဆိုင်းခံရနိုင်ပါသည်။'
+                'Payments submitted via KBZPay or WavePay require valid transaction references. Submitting forged slips or abusing system limits may result in store suspension.',
+                'KBZPay သို့မဟုတ် WavePay ဖြင့် တင်ပြသော ငွေပေးချေမှုများသည် မှန်ကန်သော ငွေလွှဲနံပါတ် ပါဝင်ရမည်ဖြစ်ပြီး အတုအပပြုလုပ်ပါက ဆိုင်အကောင့် ရပ်ဆိုင်းခံရနိုင်ပါသည်။'
               )}
             </p>
           </section>

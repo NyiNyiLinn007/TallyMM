@@ -9,12 +9,6 @@ import type { SubscriptionInvoiceItem } from '@/components/billing/SubscriptionI
 export type TranslateFn = (keyOrEn: string, mmFallback?: string) => string;
 
 export interface BillingPaymentConfig {
-  kbzPayName: string | null;
-  kbzPayPhone: string | null;
-  kbzPayQrImage: string | null;
-  wavePayName: string | null;
-  wavePayPhone: string | null;
-  wavePayQrImage: string | null;
   bankTransferNotes: string | null;
   supportPhone: string | null;
   supportViber: string | null;

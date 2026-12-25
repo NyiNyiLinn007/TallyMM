@@ -87,8 +87,11 @@ import {
 } from '@/lib/guideData';
 import { normalizeTelegramContact } from '@/lib/telegramHelper';
 import {
+  buildBillingInfoTelegramMessage,
   escapeTelegramHtml,
   extractAdminReplyTargetChatId,
+  isBillingInfoRequest,
+  parseImageDataUrl,
   sanitizeTelegramRelayText,
   verifyTelegramWebhookSecret,
 } from '@/lib/telegramKnowledge';
@@ -2442,5 +2445,100 @@ describe('Audit v2 Critical & High Regressions', () => {
     const body = (await res.json()) as { error?: string; code?: string };
     assert.equal(body.code, 'UNIQUE_CONSTRAINT');
     assert.equal(body.error?.includes('internal_secret_col'), false);
+  });
+
+  it('enforces KBZPAY/WAVEPAY-only subscription slips and Telegram billing info QR helpers', () => {
+    const validSlip = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+    // BANK_TRANSFER is removed for new subscription slip submissions; KBZPAY & WAVEPAY remain accepted
+    assert.equal(
+      submitSubscriptionRequestSchema.safeParse({
+        requestType: 'PLAN_UPGRADE',
+        targetPlanCode: 'PRO',
+        billingCycle: 'MONTHLY',
+        paymentProvider: 'BANK_TRANSFER',
+        transactionRef: '010012345678',
+        slipImage: validSlip,
+      }).success,
+      false
+    );
+    assert.equal(
+      submitSubscriptionRequestSchema.safeParse({
+        requestType: 'PLAN_UPGRADE',
+        targetPlanCode: 'PRO',
+        billingCycle: 'MONTHLY',
+        paymentProvider: 'KBZPAY',
+        transactionRef: '010012345678',
+        slipImage: validSlip,
+      }).success,
+      true
+    );
+    assert.equal(
+      submitSubscriptionRequestSchema.safeParse({
+        requestType: 'PLAN_UPGRADE',
+        targetPlanCode: 'PRO',
+        billingCycle: 'YEARLY',
+        paymentProvider: 'WAVEPAY',
+        transactionRef: '010099998888',
+        slipImage: validSlip,
+      }).success,
+      true
+    );
+
+    // Billing info request detector matches billing/QR queries and avoids POS checkout/hardware false positives
+    assert.equal(isBillingInfoRequest('bill info'), true);
+    assert.equal(isBillingInfoRequest('billing info ပေးပါ'), true);
+    assert.equal(isBillingInfoRequest('QR ပေးပါ'), true);
+    assert.equal(isBillingInfoRequest('plan ဝယ်ချင်တယ် ဘယ်ကိုလွှဲရမလဲ'), true);
+    assert.equal(isBillingInfoRequest('KBZPay ဖုန်းနံပါတ်ပေးပါ'), true);
+    assert.equal(isBillingInfoRequest('how to pay for pro plan'), true);
+    assert.equal(isBillingInfoRequest('POS မှာ ဖောက်သည် KBZPay QR ဘယ်လိုပြမလဲ'), false);
+    assert.equal(isBillingInfoRequest('Bluetooth printer ဘယ်လိုချိတ်မလဲ'), false);
+    assert.equal(isBillingInfoRequest(''), false);
+
+    // Safe image data URL parser accepts PNG/JPEG/WebP and rejects SVG/arbitrary strings
+    const parsedPng = parseImageDataUrl(validSlip);
+    assert.ok(parsedPng);
+    assert.equal(parsedPng.mimeType, 'image/png');
+    assert.equal(parsedPng.extension, 'png');
+    assert.ok(parsedPng.buffer.length > 0);
+    assert.equal(parseImageDataUrl('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='), null);
+    assert.equal(parseImageDataUrl('https://example.com/qr.png'), null);
+
+    // Telegram billing info message formats live DB account names and phone cleanly
+    const msg = buildBillingInfoTelegramMessage([], {
+      id: 'platform',
+      defaultTrialPlanCode: 'PRO',
+      defaultTrialDays: 14,
+      gracePeriodDays: 3,
+      extraProductPackSize: 250,
+      extraProductMonthlyMmk: 5000,
+      extraProductYearlyMmk: 50000,
+      extraUserMonthlyMmk: 5000,
+      extraUserYearlyMmk: 50000,
+      extraBranchMonthlyMmk: 15000,
+      extraBranchYearlyMmk: 150000,
+      kbzPayName: 'MG NYI NYI LINN',
+      kbzPayPhone: '09677399988',
+      kbzPayQrImage: validSlip,
+      wavePayName: 'Nyi Nyi Lin',
+      wavePayPhone: '09677399988',
+      wavePayQrImage: validSlip,
+      bankTransferNotes: 'ငွေလွှဲပြီးပါက Slip တင်ပါ',
+      supportPhone: null,
+      supportViber: null,
+      supportTelegram: 'https://t.me/tallymm_bot',
+      supportEmail: 'support@tallymm.shop',
+      allowSelfRegistration: true,
+      requireEmailVerification: true,
+      maintenanceMode: false,
+      announcementBannerEn: null,
+      announcementBannerMm: null,
+      updatedAt: '2026-12-25T00:00:00.000Z',
+    });
+    assert.ok(msg.includes('MG NYI NYI LINN'));
+    assert.ok(msg.includes('Nyi Nyi Lin'));
+    assert.ok(msg.includes('<code>09677399988</code>'));
+    assert.ok(msg.includes('https://tallymm.shop/billing'));
   });
 });

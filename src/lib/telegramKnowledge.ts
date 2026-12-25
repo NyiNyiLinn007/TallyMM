@@ -46,6 +46,175 @@ export function extractAdminReplyTargetChatId(text: string | null | undefined): 
   return match?.[1] ?? null;
 }
 
+export interface ParsedImageDataUrl {
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  extension: 'png' | 'jpg' | 'webp';
+  buffer: Buffer;
+}
+
+const MAX_TELEGRAM_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** Safely parse a base64 image data URL (`png`, `jpeg`, `webp`) for Telegram Bot API upload. */
+export function parseImageDataUrl(dataUrl: string | null | undefined): ParsedImageDataUrl | null {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  const trimmed = dataUrl.trim();
+  const match = trimmed.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return null;
+
+  const rawMime = match[1].toLowerCase();
+  const mimeType: ParsedImageDataUrl['mimeType'] =
+    rawMime === 'image/jpg' ? 'image/jpeg' : (rawMime as ParsedImageDataUrl['mimeType']);
+  const extension: ParsedImageDataUrl['extension'] =
+    mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+
+  const cleanBase64 = match[2].replace(/\s+/g, '');
+  if (!cleanBase64) return null;
+
+  const buffer = Buffer.from(cleanBase64, 'base64');
+  if (buffer.length === 0 || buffer.length > MAX_TELEGRAM_IMAGE_BYTES) return null;
+
+  return { mimeType, extension, buffer };
+}
+
+/**
+ * Detect whether a Telegram chat message is asking for TallyMM subscription
+ * billing/payment account info or KBZPay/WavePay QR codes (without hijacking
+ * POS checkout or printer setup questions).
+ */
+export function isBillingInfoRequest(text: string | null | undefined): boolean {
+  if (!text) return false;
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 260) return false;
+  const lower = trimmed.toLowerCase();
+
+  // Do not hijack POS checkout / customer display / hardware questions
+  const isPosUsageQuestion =
+    /(pos\s*(မှာ|တွင်|checkout|payment|qr)|ဖောက်သည်|customer|printer|ပရင်တာ|bluetooth|scanner|စကင်နာ|settings|ဆက်တင်|receipt|ဘောင်ချာ)/.test(
+      lower
+    ) && !/(plan|pro|subscription|သက်တမ်း|bill\s*info|billing)/.test(lower);
+  if (isPosUsageQuestion) return false;
+
+  // Standalone short triggers (e.g. "qr", "kpay", "wavepay", "bill", "billing")
+  if (/^(qr|qr\s*code|kpay|kbz\s*pay|wave\s*pay|wave|bill|billing|pay|payment)$/i.test(trimmed)) {
+    return true;
+  }
+
+  // Explicit English billing / payment info queries
+  if (
+    /\b(bill\s*info|billing\s*(info|account|qr|detail|number)?|payment\s*(info|account|qr|number|detail)|pay\s*(info|account|qr)|how\s+to\s+pay|where\s+to\s+pay|send\s+qr|show\s+qr|give\s+qr|transfer\s*(info|account|number)|account\s*number)\b/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+
+  // Explicit English plan purchase / renewal + payment intent
+  if (
+    /\b(buy|upgrade|renew|subscribe|pay\s+for)\b.*\b(pro|plan|subscription|addon|add-on|tallymm)\b/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+
+  // Explicit Myanmar / bilingual billing / payment / QR queries
+  if (
+    /(ငွေလွှဲ|ဘယ်ကိုလွှဲ|ဘယ်နံပါတ်|လွှဲရမယ့်|လွှဲရမည့်|လွှဲမယ့်|လွှဲမည့်|အကောင့်ပေး|အကောင့်ပေး|အကောင့်ပြ|အကောင့်ပြ|အကောင့်နံပါတ်|အကောင့်နံပါတ်|ငွေပေးချေ.*(အကောင့်|အကောင့်|နံပါတ်|qr)|qr\s*(ပေး|ပြ|ပို့|လို|ယူ|တောင်း)|bill\s*(ပေး|ပြ|ပို့|တောင်း)|plan\s*ဝယ်|pro\s*ဝယ်|သက်တမ်းတိုး.*(လွှဲ|နံပါတ်|အကောင့်|အကောင့်|qr|ဘယ်လို))/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+
+  // KBZPay / WavePay mention paired with question or request words
+  if (
+    /(kbz\s*pay|k\s*pay|wave\s*pay|wavepay)/i.test(lower) &&
+    /(qr|phone|number|account|info|pay|transfer|send|show|ပေး|ပြ|ပို့|နံပါတ်|ဖုန်း|အကောင့်|အကောင့်|လွှဲ|ဝယ်|ဘယ်|လား|မလဲ)/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export function buildBillingInfoTelegramMessage(
+  plans: PlanConfigDTO[],
+  platform: PlatformConfigDTO
+): string {
+  const paidPlans = plans
+    .filter((p) => p.isPublic && p.isActive && p.code !== 'FREE')
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const lines: string[] = [
+    `<b>💳 TallyMM ငွေပေးချေမှု အချက်အလက် (Billing Info)</b>`,
+    ``,
+    `Plan အဆင့်မြှင့်ရန် / သက်တမ်းတိုးရန် အောက်ပါ <b>KBZPay / WavePay</b> အကောင့်များသို့ ငွေလွှဲနိုင်ပါသည်။`,
+    ``,
+  ];
+
+  const hasKbz = Boolean(platform.kbzPayName || platform.kbzPayPhone || platform.kbzPayQrImage);
+  const hasWave = Boolean(platform.wavePayName || platform.wavePayPhone || platform.wavePayQrImage);
+
+  if (hasKbz) {
+    lines.push(`<b>💙 KBZPay</b>`);
+    if (platform.kbzPayName) {
+      lines.push(`• အကောင့်အမည်: <b>${escapeTelegramHtml(platform.kbzPayName)}</b>`);
+    }
+    if (platform.kbzPayPhone) {
+      lines.push(`• ဖုန်းနံပါတ်: <code>${escapeTelegramHtml(platform.kbzPayPhone)}</code>`);
+    }
+    lines.push(``);
+  }
+
+  if (hasWave) {
+    lines.push(`<b>💛 WavePay</b>`);
+    if (platform.wavePayName) {
+      lines.push(`• အကောင့်အမည်: <b>${escapeTelegramHtml(platform.wavePayName)}</b>`);
+    }
+    if (platform.wavePayPhone) {
+      lines.push(`• ဖုန်းနံပါတ်: <code>${escapeTelegramHtml(platform.wavePayPhone)}</code>`);
+    }
+    lines.push(``);
+  }
+
+  if (!hasKbz && !hasWave) {
+    lines.push(
+      `⚠️ ငွေလွှဲအကောင့်အချက်အလက် မထည့်သွင်းရသေးပါ။ <code>/support</code> ဖြင့် Admin ထံ ဆက်သွယ်မေးမြန်းပါ။`,
+      ``
+    );
+  }
+
+  if (paidPlans.length > 0) {
+    lines.push(`<b>💰 လက်ရှိ Plan ဈေးနှုန်းများ</b>`);
+    for (const plan of paidPlans) {
+      lines.push(
+        `• <b>${escapeTelegramHtml(plan.nameMm)} (${escapeTelegramHtml(plan.code)}):</b> လစဉ် <b>${formatMmk(plan.monthlyPriceMmk)}</b> | နှစ်စဉ် <b>${formatMmk(plan.yearlyPriceMmk)}</b>`
+      );
+    }
+    lines.push(
+      `• ထပ်တိုး Add-Ons: +${platform.extraProductPackSize} ပစ္စည်း (${formatMmk(platform.extraProductMonthlyMmk)}/လ) • +1 ဝန်ထမ်း (${formatMmk(platform.extraUserMonthlyMmk)}/လ) • +1 ဆိုင်ခွဲ (${formatMmk(platform.extraBranchMonthlyMmk)}/လ)`,
+      ``
+    );
+  }
+
+  if (platform.bankTransferNotes?.trim()) {
+    lines.push(`📌 ${escapeTelegramHtml(platform.bankTransferNotes.trim())}`, ``);
+  }
+
+  lines.push(
+    `<b>📝 ငွေလွှဲပြီးနောက် လုပ်ဆောင်ရန်:</b>`,
+    `1️⃣ ${SITE_URL}/billing သို့ဝင်ပြီး Plan / Add-On နှင့် KBZPay သို့ WavePay ကို ရွေးပါ`,
+    `2️⃣ ငွေလွှဲနံပါတ် (နောက်ဆုံး ၆–၁၂ လုံး) နှင့် ငွေလွှဲ Slip ပုံကို တင်သွင်းပါ`,
+    `3️⃣ Admin မှ စစ်ဆေးအတည်ပြုပြီးသည်နှင့် Plan ချက်ချင်းပွင့်ပြီး Invoice ထုတ်ယူနိုင်ပါမည်`,
+    ``,
+    `<i>⬇️ အောက်တွင် Scan ဖတ်နိုင်သော QR ပုံများ ပေးပို့ပေးထားပါသည်။</i>`
+  );
+
+  return lines.join('\n');
+}
+
 function formatMmk(amount: number): string {
   return `K ${Math.round(amount).toLocaleString('en-US')}`;
 }
@@ -104,7 +273,8 @@ export function buildLivePricingTelegramMessage(
     `• ဝန်ထမ်းအပို (+1 ဦး): ${formatMmk(platform.extraUserMonthlyMmk)}/လ (${formatMmk(platform.extraUserYearlyMmk)}/နှစ်)`,
     `• ဆိုင်ခွဲအပို (+1 ဆိုင်): ${formatMmk(platform.extraBranchMonthlyMmk)}/လ (${formatMmk(platform.extraBranchYearlyMmk)}/နှစ်)`,
     ``,
-    `💳 <b>KBZPay / WavePay / Bank Transfer / Prepaid Voucher</b> တို့ဖြင့် ပေးချေနိုင်ပါတယ်။`,
+    `💳 <b>KBZPay / WavePay / Prepaid Voucher</b> တို့ဖြင့် ပေးချေနိုင်ပါတယ်။`,
+    `📲 ငွေလွှဲအကောင့်နှင့် QR ရယူရန် <code>/billing</code> ကို နှိပ်ပါ။`,
     `🌐 အသေးစိတ်ကြည့်ရန်: ${SITE_URL}/pricing`
   );
 
@@ -249,7 +419,7 @@ STRICT RULES:
 1. Reply in the SAME language the user used (natural, polite Myanmar if they write in Burmese or Zawgyi/Myanmar-English mix; clear English if they write in English).
 2. Be concise, friendly, and directly actionable (use short numbered steps or bullets, plain text — avoid Markdown tables and avoid raw HTML tags).
 3. ONLY state facts from the LIVE PRICING and KNOWLEDGE BASE below. NEVER invent features, discounts, or phone numbers.
-4. NEVER share or guess any personal phone number. For direct human support, tell the user to send "/support <their message & store email>" right here in Telegram or email ${platform.supportEmail || 'support@tallymm.shop'}.
+4. NEVER invent or guess personal phone numbers. For subscription payment account / QR details, instruct the user to send "/billing" or tap "💳 ငွေလွှဲအကောင့်နှင့် QR" right here in Telegram so the bot sends TallyMM's official KBZPay/WavePay account and QR codes. For direct human support, tell the user to send "/support <their message & store email>" or email ${platform.supportEmail || 'support@tallymm.shop'}.
 5. Include the most relevant official link when helpful (e.g. https://tallymm.shop/guide#hardware, https://tallymm.shop/pricing, https://tallymm.shop/register).
 
 LIVE PLANS & ADD-ON PRICING (MMK):
@@ -259,7 +429,7 @@ ${publicPlans}
   * Extra Products (+${platform.extraProductPackSize} products): ${formatMmk(platform.extraProductMonthlyMmk)}/month or ${formatMmk(platform.extraProductYearlyMmk)}/year
   * Extra User (+1 user): ${formatMmk(platform.extraUserMonthlyMmk)}/month or ${formatMmk(platform.extraUserYearlyMmk)}/year
   * Extra Branch (+1 store branch): ${formatMmk(platform.extraBranchMonthlyMmk)}/month or ${formatMmk(platform.extraBranchYearlyMmk)}/year
-- Payment methods for subscription: KBZPay QR, WavePay QR, Bank Transfer (upload slip + transaction ref on /billing), or instant Prepaid Voucher (TALLY-PRO-XXXX-XXXX).
+- Payment methods for subscription: KBZPay or WavePay (users request the official account number & QR privately via /billing in @tallymm_bot, then upload slip + transaction ref on /billing), or instant Prepaid Voucher (TALLY-PRO-XXXX-XXXX). Bank Transfer is not offered for subscription payments.
 
 KEY FEATURE FACTS:
 - Direct Web Bluetooth Thermal Printing (58mm & 80mm, full Myanmar Unicode Canvas rasterizer + logo, Auto-Cut, RJ11 Cash Drawer kick, Safe Mode 20B) works on Android/Windows/macOS Chrome & Edge for BLE 4.0+ printers. Cashiers and Managers can open Bluetooth Printer settings directly from the POS toolbar Bluetooth icon; Store Owners can also configure it in /settings. Classic Bluetooth 2.0 printers use Android RawBT + standard Print. iOS Safari requires AirPrint printers.
